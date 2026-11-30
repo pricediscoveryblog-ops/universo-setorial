@@ -3238,14 +3238,27 @@ if True:
             ci0, ci1 = st.columns([1.6, 2])
             nome_i = ci0.radio("Índice", nomes_ind, horizontal=True, key="var_cot_idx")
             per_i = ci1.radio("Período", ["1 mês", "3 meses", "6 meses", "No ano", "1 ano", "2 anos", "5 anos",
-                                          "Desde 2015"], index=4, horizontal=True, key="var_cot_per")
+                                          "Desde 2015", "Personalizado"], index=4, horizontal=True, key="var_cot_per")
             si = R_ind[R_ind["indice"] == nome_i].dropna(subset=["fech"]).sort_values("data")
             si["data"] = pd.to_datetime(si["data"])
             d_ult = pd.Timestamp(d_fim) if not vmd.empty else si["data"].max()
+            if per_i == "Personalizado":           # datas livres: ignoram a data final do topo da aba
+                d_min_i, d_max_i = si["data"].min().date(), si["data"].max().date()
+                cp0, cp1, _ = st.columns([1, 1, 2])
+                de_i = cp0.date_input("De", value=max(d_min_i, (d_ult - pd.DateOffset(years=1)).date()),
+                                      min_value=d_min_i, max_value=d_max_i, format="DD/MM/YYYY", key="var_cot_de")
+                ate_i = cp1.date_input("Até", value=min(d_max_i, d_ult.date()), min_value=d_min_i,
+                                       max_value=d_max_i, format="DD/MM/YYYY", key="var_cot_ate")
+                if de_i >= ate_i:
+                    st.warning("A data inicial precisa ser anterior à final; usei o ano até a data final.")
+                    de_i = (pd.Timestamp(ate_i) - pd.DateOffset(years=1)).date()
+                d_ult = pd.Timestamp(ate_i)
             si = si[si["data"] <= d_ult] if (si["data"] <= d_ult).any() else si
             d_ult = si["data"].max()
             meses_i = {"1 mês": 1, "3 meses": 3, "6 meses": 6, "1 ano": 12, "2 anos": 24, "5 anos": 60}
-            if per_i == "No ano":
+            if per_i == "Personalizado":
+                ini_i = pd.Timestamp(de_i)
+            elif per_i == "No ano":
                 ini_i = pd.Timestamp(d_ult.year - 1, 12, 31)    # último fechamento do ano anterior
             elif per_i == "Desde 2015":
                 ini_i = si["data"].min()
@@ -3262,7 +3275,15 @@ if True:
                 fig_i = go.Figure(go.Scatter(x=si["data"], y=si["fech"], mode="lines", name=nome_i,
                                              line=dict(color=cor_l, width=2),
                                              hovertemplate="%{x|%d/%m/%Y}<br>%{y:,.2f}<extra></extra>"))
+                # último fechamento em destaque (fica na borda e às vezes quase igual ao anterior: some no traço)
+                fig_i.add_trace(go.Scatter(x=[d_ult], y=[f1], mode="markers+text", marker=dict(color=cor_l, size=9),
+                                           text=[f"{d_ult.strftime('%d/%m')}: {f1:,.2f}"], textposition="top left",
+                                           textfont=dict(color=cor_l, size=11), showlegend=False,
+                                           hovertemplate="%{x|%d/%m/%Y}<br>%{y:,.2f}<extra>último</extra>"))
+                folga = max(pd.Timedelta(days=2), (d_ult - si["data"].iloc[0]) * 0.03)
+                fig_i.update_xaxes(range=[si["data"].iloc[0], d_ult + folga])
                 fig_i.update_layout(height=420, margin=dict(t=40, b=20, l=10, r=10), hovermode="x unified",
+                                    showlegend=False,
                                     title=f"{nome_i}: {f1:,.2f} pts em {d_ult.strftime('%d/%m/%Y')} "
                                           f"({var_i:+.2%} no período)",
                                     yaxis_title="Pontos", xaxis_title="")
@@ -3274,7 +3295,8 @@ if True:
                            f"mínima {mn['fech']:,.2f} ({mn['data'].strftime('%d/%m/%Y')}). "
                            f"Fonte: {fonte_i or 'Yahoo Finance'}; variação, máxima e mínima: cálculo próprio. "
                            f"O índice mede {_ref.NOTAS.get(nome_i, 'preço')}. "
-                           + ("Termina na data final escolhida no topo da aba." if not vmd.empty else ""))
+                           + ("Termina na data final escolhida no topo da aba (em Personalizado, nas datas acima)."
+                              if not vmd.empty else ""))
 
 
 # -------- Calendário de resultados (entregas de ITR/DFP à CVM)
