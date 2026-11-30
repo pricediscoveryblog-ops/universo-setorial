@@ -3220,6 +3220,62 @@ if True:
                                          "var_idx_" + ("sp" if idx == "S&P 500" else "nq"), nota,
                                          max_padrao=200 if idx == "S&P 500" else 250)
 
+        # ---- cotação dos índices (fim da aba): Ibovespa/SMLL no BR; S&P 500, Nasdaq, Dow Jones e Russell 2000 nos EUA
+        st.divider()
+        st.subheader("Cotação dos índices")
+        import referencias as _ref
+        _mmi = mercado_mod()
+        try:
+            R_ind = _mmi.referencias_eua() if EUA else _mmi.referencias_br(_mmi._versao("indices.parquet"))
+        except Exception:  # noqa: BLE001
+            R_ind = pd.DataFrame(columns=["data", "indice", "fech", "fonte"])
+        nomes_ind = (["S&P 500", "Nasdaq Composite", "Dow Jones", "Russell 2000"] if EUA
+                     else ["Ibovespa", "SMLL (Small Cap)"])
+        nomes_ind = [n for n in nomes_ind if (R_ind["indice"] == n).any()]
+        if not nomes_ind:
+            st.info("Séries dos índices indisponíveis agora (fonte não respondeu); tente de novo mais tarde.")
+        else:
+            ci0, ci1 = st.columns([1.6, 2])
+            nome_i = ci0.radio("Índice", nomes_ind, horizontal=True, key="var_cot_idx")
+            per_i = ci1.radio("Período", ["1 mês", "3 meses", "6 meses", "No ano", "1 ano", "2 anos", "5 anos",
+                                          "Desde 2015"], index=4, horizontal=True, key="var_cot_per")
+            si = R_ind[R_ind["indice"] == nome_i].dropna(subset=["fech"]).sort_values("data")
+            si["data"] = pd.to_datetime(si["data"])
+            d_ult = pd.Timestamp(d_fim) if not vmd.empty else si["data"].max()
+            si = si[si["data"] <= d_ult] if (si["data"] <= d_ult).any() else si
+            d_ult = si["data"].max()
+            meses_i = {"1 mês": 1, "3 meses": 3, "6 meses": 6, "1 ano": 12, "2 anos": 24, "5 anos": 60}
+            if per_i == "No ano":
+                ini_i = pd.Timestamp(d_ult.year - 1, 12, 31)    # último fechamento do ano anterior
+            elif per_i == "Desde 2015":
+                ini_i = si["data"].min()
+            else:
+                ini_i = d_ult - pd.DateOffset(months=meses_i[per_i])
+            base_i = si[si["data"] <= ini_i].tail(1)             # fechamento de referência do início
+            si = pd.concat([base_i, si[si["data"] > ini_i]]).drop_duplicates("data")
+            if len(si) < 2:
+                st.info(f"Sem fechamentos suficientes do {nome_i} no período escolhido.")
+            else:
+                f0, f1 = float(si["fech"].iloc[0]), float(si["fech"].iloc[-1])
+                var_i = f1 / f0 - 1
+                cor_l = "#16a34a" if var_i >= 0 else "#dc2626"
+                fig_i = go.Figure(go.Scatter(x=si["data"], y=si["fech"], mode="lines", name=nome_i,
+                                             line=dict(color=cor_l, width=2),
+                                             hovertemplate="%{x|%d/%m/%Y}<br>%{y:,.2f}<extra></extra>"))
+                fig_i.update_layout(height=420, margin=dict(t=40, b=20, l=10, r=10), hovermode="x unified",
+                                    title=f"{nome_i}: {f1:,.2f} pts em {d_ult.strftime('%d/%m/%Y')} "
+                                          f"({var_i:+.2%} no período)",
+                                    yaxis_title="Pontos", xaxis_title="")
+                st.plotly_chart(fig_i, width="stretch", key="var_cot_graf")
+                mx, mn = si.loc[si["fech"].idxmax()], si.loc[si["fech"].idxmin()]
+                fonte_i = str(si["fonte"].dropna().iloc[-1]) if "fonte" in si and si["fonte"].notna().any() else ""
+                st.caption(f"Fechamento diário de {si['data'].iloc[0].strftime('%d/%m/%Y')} a "
+                           f"{d_ult.strftime('%d/%m/%Y')}. Máxima {mx['fech']:,.2f} ({mx['data'].strftime('%d/%m/%Y')}); "
+                           f"mínima {mn['fech']:,.2f} ({mn['data'].strftime('%d/%m/%Y')}). "
+                           f"Fonte: {fonte_i or 'Yahoo Finance'}; variação, máxima e mínima: cálculo próprio. "
+                           f"O índice mede {_ref.NOTAS.get(nome_i, 'preço')}. "
+                           + ("Termina na data final escolhida no topo da aba." if not vmd.empty else ""))
+
 
 # -------- Calendário de resultados (entregas de ITR/DFP à CVM)
 @st.cache_data(max_entries=1, show_spinner=False)
