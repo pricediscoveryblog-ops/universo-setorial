@@ -12,7 +12,7 @@ Brasil
   responder: variação do ETF IMAB11 (Yahoo Finance), que replica o IMA-B com taxa de administração (aproximação).
 
 EUA (Yahoo Finance): S&P 500 (^GSPC, preço), S&P 500 retorno total (^SP500TR), Nasdaq Composite (^IXIC),
-Russell 2000 (^RUT, preço).
+Dow Jones Industrial Average (^DJI), Russell 2000 (^RUT, preço).
 
 Formato comum: DataFrame (data, ticker, indice, fech, fonte).
 """
@@ -39,7 +39,7 @@ COLS = ["data", "ticker", "indice", "fech", "fonte"]
 # nome exibido -> código gravado na coluna ticker
 BR = {"Ibovespa": "^BVSP", "SMLL (Small Cap)": "SMLL", "CDI": "CDI", "IMA-B": "IMA-B"}
 EUA = {"S&P 500": "^GSPC", "S&P 500 (retorno total)": "^SP500TR", "Nasdaq Composite": "^IXIC",
-       "Russell 2000": "^RUT"}
+       "Dow Jones": "^DJI", "Russell 2000": "^RUT"}
 # o que cada índice mede: entra na legenda do app
 NOTAS = {
     "Ibovespa": "retorno total (B3 reinveste os proventos no índice)",
@@ -49,6 +49,7 @@ NOTAS = {
     "S&P 500": "só preço (sem dividendos)",
     "S&P 500 (retorno total)": "com dividendos reinvestidos",
     "Nasdaq Composite": "só preço (sem dividendos)",
+    "Dow Jones": "só preço (sem dividendos)",
     "Russell 2000": "só preço (sem dividendos)",
 }
 
