@@ -157,6 +157,7 @@ def referencias_br(versao: tuple = ()) -> pd.DataFrame:
 
 @st.cache_data(ttl=12 * 3600, show_spinner="Baixando índices de referência do Yahoo Finance…")
 def referencias_eua() -> pd.DataFrame:
+    # cache de 12 h: mudar este corpo (ex.: lista de índices, hoje com Dow Jones) força o Streamlit a rebaixar as séries
     import referencias as ref
     partes = []
     for nome in ref.EUA:
