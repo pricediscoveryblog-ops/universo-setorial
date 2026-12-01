@@ -291,7 +291,7 @@ cnpj,empresa,ticker,setor,subsetor,segmento,anos_anuais,inicio_anual,fim_anual,t
 59717553000102,MULTILASER,MLAS3,Tecnologia da Informação,Computadores e Equipamentos,Computadores e Equipamentos,9,2016.0,2025.0,26,3T26,registro na CVM em 2021-07-20,
 59789545000171,POLPAR,PPAR3,Outros,Outros,Outros,10,2016.0,2025.0,43,3T26,janela completa,
 59981829000165,RODOBENS,RBNS11,Bens Industriais,Comércio,Material de Transporte,7,2019.0,2025.0,24,3T26,registro na CVM em 2021-05-06,
-60398369000479,PARANAPANEMA,PMAM3,Materiais Básicos,Siderurgia e Metalurgia,Artefatos de Cobre,10,2016.0,2025.0,42,2T26,janela completa,
+60398369000479,PARANAPANEMA,PMAM3,Materiais Básicos,Siderurgia e Metalurgia,Artefatos de Cobre,10,2016.0,2025.0,43,3T26,janela completa,
 60444437000146,LIGHT,LIGH-DEBE1,Utilidade Pública,Energia Elétrica,Energia Elétrica,10,2015.0,2025.0,42,3T26,janela completa,
 60476884000187,METAL LEVE,LEVE3,Consumo Cíclico,Automóveis e Motocicletas,Automóveis e Motocicletas,10,2016.0,2025.0,43,3T26,janela completa,
 60499605000109,SIFCO,SIFC,Bens Industriais,Material de Transporte,Material Rodoviário,0,,,0,,nenhuma DFP/ITR estruturada encontrada,
