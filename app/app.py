@@ -1153,45 +1153,88 @@ def serie_fundamento(rotulo: str, chave: str, posicao: str) -> pd.Series:
     return s[~s.index.duplicated(keep="last")].sort_index()
 
 
-def secao_vm_ev_sobrepostos(emp: str, cnpj: str, cesta_padrao: list | None = None):
-    """Valor de mercado e EV diários com sobreposição de múltiplos, fundamentos, outras empresas e índices."""
+# Bancos e seguradoras: só valor de mercado e múltiplos sobre PL/lucro/dividendos (EV não se aplica)
+MERC_FIN = ["valor_mercado", "p_l", "p_vpa", "dividend_yield"]
+
+
+def serie_fundamento_fin(rotulo: str, chave: str, posicao: str) -> pd.Series:
+    """Fundamento de banco/seguradora em degrau: LTM (fluxos 12 meses + saldos do ITR/DFP); sem LTM, anual (DFP)."""
+    d = fin_per[(fin_per["rotulo"] == rotulo) & (fin_per["tipo"] == "ltm")] if not fin_per.empty else pd.DataFrame()
+    if d.empty or chave not in d or d[chave].notna().sum() == 0:
+        d = fin[fin["rotulo"] == rotulo]
+    if d.empty or chave not in d:
+        return pd.Series(dtype=float)
+    d = d.assign(dt_fim=pd.to_datetime(d["dt_fim"], errors="coerce")).dropna(subset=[chave, "dt_fim"]).sort_values("dt_fim")
+    if d.empty:
+        return pd.Series(dtype=float)
+    x = d["dt_fim"]
+    if posicao == "divulgacao":
+        ent = datas_divulgacao(versao_arquivos(DADOS / "entregas.csv.gz", DADOS / "entregas_rad.csv.gz"))
+        ent = ent[ent["cnpj"] == str(d["cnpj"].iloc[0]).zfill(14)].set_index("dt_refer")["dt_receb"]
+        x = pd.Series([ent.get(t, t + pd.Timedelta(days=90)) for t in x], index=d.index)
+    s = pd.Series(pd.to_numeric(d[chave], errors="coerce").to_numpy(float), index=pd.DatetimeIndex(x))
+    return s[~s.index.duplicated(keep="last")].sort_index()
+
+
+def secao_vm_ev_sobrepostos(emp: str, cnpj: str, cesta_padrao: list | None = None, financeira: bool = False):
+    """Valor de mercado e EV diários com sobreposição de múltiplos, fundamentos, outras empresas e índices.
+    financeira=True: bancos e seguradoras — valor de mercado, P/L, P/VPA e dividend yield diários, indicadores
+    próprios do setor financeiro como fundamentos e comparação só com outras instituições financeiras."""
     _mm = mercado_mod()
-    st.subheader("Valor de mercado, EV e gráficos sobrepostos")
+    kp = "vmf" if financeira else "vmo"               # chaves de widget separadas (listas de opções diferentes)
+    st.subheader("Valor de mercado, múltiplos e gráficos sobrepostos" if financeira else
+                 "Valor de mercado, EV e gráficos sobrepostos")
     s0, freq = serie_mercado_diaria(cnpj)
     if s0.empty:
         st.info("Sem série de valor de mercado para esta empresa (sem cotação ou sem composição do capital).")
         return
-    rotulos = sorted(r for r in base["rotulo"].unique() if r != emp)
+    if financeira:
+        rotulos = sorted(r for r in fin["rotulo"].unique() if r != emp)
+        cnpj_de = dict(zip(fin["rotulo"], fin["cnpj"].astype(str).str.zfill(14)))
+        opc_m, padrao_m = MERC_FIN, ["valor_mercado", "p_vpa"]
+        colunas_fin = set(fin.columns) | (set(fin_per.columns) if not fin_per.empty else set())
+        cand_f = [k for k in FIN if not k.startswith("cresc_") and k not in MERC_FIN and k in colunas_fin]
+        rot_f = lambda k: FIN[k][0]
+        fmt_f = lambda k: FIN[k][1]
+        ser_f = serie_fundamento_fin
+    else:
+        rotulos = sorted(r for r in base["rotulo"].unique() if r != emp)
+        cnpj_de = None
+        opc_m, padrao_m = list(MULT_DIARIOS), ["valor_mercado", "ev_com_arrend"]
+        cand_f = [k for k in METRICAS if METRICAS[k][2] not in ("Mercado", "Crescimento", "Graus de alavancagem")
+                  and k in base.columns]
+        rot_f = lambda k: ROT[k]
+        fmt_f = lambda k: METRICAS[k][1]
+        ser_f = serie_fundamento
     import referencias as ref
     nomes_ref = list(ref.EUA if EUA else ref.BR)
     c1, c2 = st.columns([1.6, 1])
-    outras = c1.multiselect("Outras empresas (mesmas séries de mercado e fundamentos)", rotulos,
+    outras = c1.multiselect("Outras instituições (bancos e seguradoras; mesmas séries de mercado e fundamentos)"
+                            if financeira else "Outras empresas (mesmas séries de mercado e fundamentos)", rotulos,
                             default=[r for r in (cesta_padrao or []) if r in rotulos and r != emp][:4],
-                            key="vmo_emp")
-    sel_ind = c2.multiselect("Índices (só na escala base zero)", nomes_ref, key="vmo_ind")
+                            key=f"{kp}_emp")
+    sel_ind = c2.multiselect("Índices (só na escala base zero)", nomes_ref, key=f"{kp}_ind")
     m1, m2 = st.columns([1.2, 1.4])
     sel_m = m1.multiselect("Séries de mercado" + (" (diárias)" if freq == "diário" else " (fim de trimestre)"),
-                           list(MULT_DIARIOS), default=["valor_mercado", "ev_com_arrend"],
-                           format_func=lambda k: MULT_DIARIOS[k][0], key="vmo_merc")
-    cand_f = [k for k in METRICAS if METRICAS[k][2] not in ("Mercado", "Crescimento", "Graus de alavancagem")
-              and k in base.columns]
+                           opc_m, default=padrao_m,
+                           format_func=lambda k: MULT_DIARIOS[k][0], key=f"{kp}_merc")
     sel_f = m2.multiselect("Fundamentos (LTM e balanço, em degrau entre trimestres)", cand_f,
-                           format_func=lambda k: ROT[k], key="vmo_fund")
+                           format_func=rot_f, key=f"{kp}_fund")
     p1, p2, p3, p4 = st.columns([1.5, 1.6, 1.3, 1.1])
-    escala = p1.radio("Escala", ["Valores (dois eixos)", "Base zero (variação % desde o início)"], key="vmo_esc")
+    escala = p1.radio("Escala", ["Valores (dois eixos)", "Base zero (variação % desde o início)"], key=f"{kp}_esc")
     janela = p2.radio("Período", ["1 ano", "3 anos", "5 anos", "Tudo", "Personalizado"], index=3, horizontal=True,
-                      key="vmo_jan")
-    posicao = p3.radio("Fundamentos a partir de", ["Fim do trimestre", "Divulgação"], key="vmo_pos",
+                      key=f"{kp}_jan")
+    posicao = p3.radio("Fundamentos a partir de", ["Fim do trimestre", "Divulgação"], key=f"{kp}_pos",
                        help="Fim do trimestre: o degrau começa na data de referência do ITR/DFP. Divulgação: começa na "
                             "entrega à CVM (ponto no tempo, mesma regra dos múltiplos" + (
                                 "; EUA: estimada em 45 dias após o fim do período)" if EUA else ")"))
-    real = p4.toggle("Valores reais", value=False, key="vmo_real",
+    real = p4.toggle("Valores reais", value=False, key=f"{kp}_real",
                      help=("CPI-U" if EUA else "IPCA") + " até o último mês divulgado; não altera múltiplos.")
     d_min, d_max = s0.index.min(), s0.index.max()
     anos = {"1 ano": 1, "3 anos": 3, "5 anos": 5}.get(janela)
     if janela == "Personalizado":
         dr = st.date_input("De / até", value=(max(d_min, d_max - pd.DateOffset(years=3)).date(), d_max.date()),
-                           min_value=d_min.date(), max_value=d_max.date(), format="DD/MM/YYYY", key="vmo_datas")
+                           min_value=d_min.date(), max_value=d_max.date(), format="DD/MM/YYYY", key=f"{kp}_datas")
         if not isinstance(dr, (list, tuple)) or len(dr) < 2:
             st.info("Escolha a data inicial e a final.")
             return
@@ -1204,7 +1247,8 @@ def secao_vm_ev_sobrepostos(emp: str, cnpj: str, cesta_padrao: list | None = Non
 
     # ---- monta as linhas: (nome, série, formato, degrau?)
     linhas, avisos = [], []
-    empresas = [(emp, cnpj, s0)] + [(o, str(base.loc[base["rotulo"] == o, "cnpj"].iloc[0]).zfill(14), None)
+    empresas = [(emp, cnpj, s0)] + [(o, cnpj_de[o] if cnpj_de else
+                                     str(base.loc[base["rotulo"] == o, "cnpj"].iloc[0]).zfill(14), None)
                                     for o in outras]
     pos_ = "divulgacao" if posicao == "Divulgação" else "fim"
     for i_e, (rot, cn, s_) in enumerate(empresas):
@@ -1219,12 +1263,12 @@ def secao_vm_ev_sobrepostos(emp: str, cnpj: str, cesta_padrao: list | None = Non
             linhas.append((f"{tk} · {MULT_DIARIOS[k][0]}", defl(y) if MULT_DIARIOS[k][1] == "mm" else y,
                            MULT_DIARIOS[k][1], False, i_e))
         for k in sel_f:
-            y = serie_fundamento(rot, k, pos_)
+            y = ser_f(rot, k, pos_)
             if y.empty:
-                avisos.append(f"{tk}: sem {ROT[k]}")
+                avisos.append(f"{tk}: sem {rot_f(k)}")
                 continue
-            linhas.append((f"{tk} · {ROT[k]}",
-                           defl(y) if METRICAS[k][1] == "mm" else y, METRICAS[k][1], True, i_e))
+            linhas.append((f"{tk} · {rot_f(k)}",
+                           defl(y) if fmt_f(k) == "mm" else y, fmt_f(k), True, i_e))
     if base_zero and sel_ind:
         R = _mm.referencias_eua() if EUA else _mm.referencias_br(_mm._versao("indices.parquet"))
         for nome in sel_ind:
@@ -1298,7 +1342,7 @@ def secao_vm_ev_sobrepostos(emp: str, cnpj: str, cesta_padrao: list | None = Non
     fig.update_layout(height=500, hovermode="x unified", margin=dict(t=40, b=20, l=10, r=10),
                       legend=dict(orientation="h", y=-0.15),
                       title=f"{d0.strftime('%d/%m/%Y')} a {d1.strftime('%d/%m/%Y')}" + (" — valores reais" if real else ""))
-    st.plotly_chart(fig, width="stretch", key="vmo_fig")
+    st.plotly_chart(fig, width="stretch", key=f"{kp}_fig")
 
     # ---- tabela-resumo do período (início, fim, variação, mínimo e máximo)
     res = []
@@ -1318,7 +1362,13 @@ def secao_vm_ev_sobrepostos(emp: str, cnpj: str, cesta_padrao: list | None = Non
                 **{c: st.column_config.NumberColumn(c, format="%,.2f") for c in ("Início", "Fim", "Mínimo", "Máximo")},
                 "Variação": st.column_config.NumberColumn("Variação", format="percent")})
     st.caption(
-        ("Valor de mercado diário = Σ classes (ações vigentes em cada data × fechamento). EV = valor de mercado + "
+        ("Valor de mercado diário = Σ classes (ações vigentes em cada data × fechamento). Múltiplos diários: valor "
+         "de mercado do pregão ÷ PL dos controladores (P/VPA) ou lucro dos controladores em 12 meses (P/L) do último "
+         "ITR/DFP já divulgado em cada data (entrega à CVM; sem ela, fim do período + 90 dias); dividend yield = "
+         "dividendos + JCP pagos em 12 meses ÷ valor de mercado; denominador ≤ 0 fica vazio. EV não se aplica a "
+         "instituições financeiras. Fundamentos e comparação: só bancos e seguradoras (base própria do setor). "
+         if financeira else
+         "Valor de mercado diário = Σ classes (ações vigentes em cada data × fechamento). EV = valor de mercado + "
          "dívida líquida + não controladores do último ITR/DFP já divulgado em cada data. Múltiplos diários: numerador "
          "do pregão ÷ denominador do último documento divulgado até a data (lucro, EBITDA, receita e dividendos em 12 "
          "meses/LTM; PL do balanço), com a data de entrega à CVM (sem ela, fim do período + 90 dias); denominador ≤ 0 "
@@ -1640,48 +1690,21 @@ def empresa_financeira():
     return emp_f, d, seg_f
 
 
-IND_FIN_EXTRA = {"p_vpa": ("P/VPA", "x"), "dividend_yield": ("Dividend yield", "pct")}
-
-
-def serie_financeira(rot: str) -> pd.DataFrame:
-    """Série de um banco/seguradora na periodicidade da barra lateral + múltiplos de mercado da mesma data.
-    Coluna _x: exercício (anual) ou data de fim em ano decimal (trimestral/LTM), no eixo do ponto do último pregão."""
-    if tipo != "anual" and not fin_per.empty:
-        d = fin_per[(fin_per["rotulo"] == rot) & (fin_per["tipo"] == tipo)].sort_values("dt_fim").copy()
-        if len(d):
-            extra = list(IND_FIN_EXTRA) + ["valor_mercado", "p_l"]
-            if not mult.empty:
-                cn = str(d["cnpj"].iloc[0]).zfill(14)
-                m = mult[(mult["cnpj"] == cn) & (mult["tipo"] == "trimestral")][["data"] + extra] \
-                    .drop_duplicates("data")
-                d = d.drop(columns=[c for c in extra if c in d.columns]).merge(
-                    m, left_on="dt_fim", right_on="data", how="left").drop(columns="data")
-            dt_ = pd.to_datetime(d["dt_fim"])
-            d["_x"] = dt_.dt.year + (dt_.dt.dayofyear - 1) / 366
-            return d
-    d = fin[fin["rotulo"] == rot].sort_values("exercicio").copy()
-    if not mult.empty and len(d):
-        cn = str(d["cnpj"].iloc[0]).zfill(14)
-        m = mult[(mult["cnpj"] == cn) & (mult["tipo"] == "anual")].assign(exercicio=lambda x: x["data"].dt.year)
-        d = d.drop(columns=[c for c in IND_FIN_EXTRA if c in d.columns]).merge(
-            m[["exercicio"] + list(IND_FIN_EXTRA)].drop_duplicates("exercicio"), on="exercicio", how="left")
-    d["_x"] = d["exercicio"]
-    return d
-
-
-def ponto_atual_fin(cnpj: str, chave: str):
-    """Último ponto de mercado da instituição (pregão mais recente), para marcar no gráfico."""
-    if mult.empty:
-        return None
-    hm = mult[mult["cnpj"] == str(cnpj).zfill(14)].sort_values("data")
-    if hm.empty or chave not in hm.columns or pd.isna(hm[chave].iloc[-1]):
-        return None
-    dh = pd.Timestamp(hm["data"].iloc[-1])
-    return dh.year + (dh.dayofyear - 1) / 366, float(hm[chave].iloc[-1]), dh
-
-
 def extras_financeira(emp_f: str, d: pd.DataFrame, seg_f: str):
-    """Aluguel de ações e gráficos sobrepostos para bancos e seguradoras (mesma lógica das demais empresas)."""
+    """Cotação, valor de mercado com gráficos sobrepostos, aluguel de ações, estrutura societária e modelo de
+    negócio para bancos e seguradoras (mesma ordem e visual das não financeiras)."""
+    _mm = mercado_mod()
+    _cn = str(d["cnpj"].iloc[0]).zfill(14)
+    _tk = str(d["ticker"].iloc[0] or "")
+    # cesta da comparação (se escolhida acima) entra como padrão nas outras instituições do gráfico sobreposto
+    cesta_f = (st.session_state.get("cmp_cesta_fin") or []) \
+        if st.session_state.get("cmp_nivel_fin") == "Cesta de instituições" else []
+    st.divider()
+    # ---- cotação diária (sem o gráfico simples de valor de mercado: ele vira o gráfico com sobreposições abaixo)
+    _mm.secao_cotacao(_tk[:4], _cn, emp_f, moeda=MOEDA, chave="cot_f", universo=universo_tickers(), vm_ev=False)
+    # ---- valor de mercado diário com sobreposição de múltiplos, indicadores financeiros, outras instituições e índices
+    secao_vm_ev_sobrepostos(emp_f, _cn, cesta_f, financeira=True)
+
     # ---- aluguel de ações
     st.subheader("Aluguel de ações (custo do short)")
     alug = carregar_aluguel(versao_arquivos(DADOS.parent / "aluguel" / "resumo.csv.gz"))
@@ -1739,81 +1762,6 @@ def extras_financeira(emp_f: str, d: pd.DataFrame, seg_f: str):
                    "alugado ÷ ações em circulação (total menos tesouraria) da última composição do capital. "
                    f"Comparáveis: o papel com maior saldo alugado de cada instituição do segmento {seg_f}.")
 
-    # ---- gráficos sobrepostos
-    st.subheader("Gráficos sobrepostos")
-    ind_ov = {**{k: (v[0], v[1]) for k, v in FIN.items() if not k.startswith("cresc_")}, **IND_FIN_EXTRA}
-    se = serie_financeira(emp_f)
-    cand = [k for k in ind_ov if k in se.columns and se[k].notna().any()]
-    o1, o2 = st.columns([3, 2])
-    sel_ov = o1.multiselect("Linhas da instituição", cand, default=[k for k in ("valor_mercado",) if k in cand],
-                            format_func=lambda k: ind_ov[k][0], key="ov_ind_fin")
-    outras = o1.multiselect("Outras instituições (opcional)", sorted(r for r in fin["rotulo"].unique() if r != emp_f),
-                            key="ov_emp_fin")
-    ind_outras = o1.selectbox("Indicador das outras instituições", cand or list(ind_ov),
-                              index=(cand.index("valor_mercado") if "valor_mercado" in cand else 0),
-                              format_func=lambda k: ind_ov[k][0], key="ov_ind_outras_fin") if outras else None
-    escala = o2.radio("Escala", ["Base 100 (primeiro ponto)", "Valores (dois eixos)"], key="ov_esc_fin")
-    cn_f = str(d["cnpj"].iloc[0]).zfill(14)
-    series_ov = [(f"{ind_ov[k][0]} {emp_f.split(' — ')[0]}", se["_x"], se[k], ind_ov[k][1], k, cn_f)
-                 for k in sel_ov]
-    for o in outras:
-        so = serie_financeira(o)
-        if ind_outras in so.columns:
-            series_ov.append((f"{ind_ov[ind_outras][0]} {o.split(' — ')[0]}", so["_x"], so[ind_outras],
-                              ind_ov[ind_outras][1], ind_outras,
-                              str(fin[fin["rotulo"] == o]["cnpj"].iloc[0]).zfill(14)))
-    if not series_ov:
-        st.info("Escolha ao menos uma linha.")
-        return
-    fig = go.Figure()
-    ignoradas = []
-    DE_MERCADO_FIN = {"valor_mercado", "p_l", "p_vpa", "dividend_yield"}
-    for i_s, (nome, x, y, f, chave, cn_s) in enumerate(series_ov):
-        cor = PALETA_OV[i_s % len(PALETA_OV)]
-        y = pd.to_numeric(y, errors="coerce").reset_index(drop=True)
-        x = pd.Series(list(x))
-        # valor no último pregão, para indicadores que dependem de preço
-        ponto = ponto_atual_fin(cn_s, chave) if chave in DE_MERCADO_FIN else None
-        if escala.startswith("Base 100"):
-            validos = y[y.notna()]
-            if validos.empty or validos.iloc[0] <= 0:
-                ignoradas.append(nome)
-                continue
-            fig.add_trace(go.Scatter(x=x, y=y / validos.iloc[0] * 100, mode="lines+markers", name=nome,
-                                     line=dict(color=cor), marker=dict(color=cor)))
-            if ponto:
-                fig.add_trace(go.Scatter(x=[ponto[0]], y=[ponto[1] / validos.iloc[0] * 100], mode="markers",
-                                         marker=alvo(cor),
-                                         name=f"{nome}: cotação de {ponto[2].strftime('%d/%m/%Y')}"))
-        else:
-            eixo = "y" if f == "mm" else "y2"
-            fig.add_trace(go.Scatter(x=x, y=y * (100 if f == "pct" else 1), mode="lines+markers",
-                                     name=nome + (" (%)" if f == "pct" else " (x)" if f == "x" else f" ({UN})"),
-                                     yaxis=eixo, line=dict(color=cor), marker=dict(color=cor)))
-            if ponto:
-                fig.add_trace(go.Scatter(x=[ponto[0]], y=[ponto[1] * (100 if f == "pct" else 1)], mode="markers",
-                                         marker=alvo(cor), yaxis=eixo,
-                                         name=f"{nome}: cotação de {ponto[2].strftime('%d/%m/%Y')}"))
-    if escala.startswith("Base 100"):
-        fig.update_layout(yaxis_title="Base 100 = primeiro ponto")
-        fig.add_hline(y=100, line_dash="dot", line_color="gray")
-    else:
-        fig.update_layout(yaxis=dict(title=UN),
-                          yaxis2=dict(title="Múltiplos (x) e %", overlaying="y", side="right", showgrid=False))
-    fig.update_layout(height=480, legend=dict(orientation="h", y=-0.2), margin=dict(t=30, b=20, l=10, r=10))
-    st.plotly_chart(fig, width="stretch")
-    if ignoradas:
-        st.caption("Fora da base 100 (primeiro valor zero ou negativo): " + ", ".join(ignoradas) +
-                   ". Use a escala de valores para vê-las.")
-    st.caption("Série na periodicidade da barra lateral (anual: DFP; LTM e trimestral: ITR). Base 100 compara o "
-               "comportamento relativo desde o primeiro ponto; em valores, "
-               f"{UN} à esquerda e múltiplos/% à direita. ◎ = valor calculado com o preço do último pregão, na cor da curva.")
-    # ---- cotação, estrutura societária e modelo de negócio (mesmas seções das não financeiras)
-    _mm = mercado_mod()
-    _cn = str(d["cnpj"].iloc[0]).zfill(14)
-    _tk = str(d["ticker"].iloc[0] or "")
-    st.divider()
-    _mm.secao_cotacao(_tk[:4], _cn, emp_f, moeda=MOEDA, chave="cot_f", universo=universo_tickers())
     st.divider()
     _mm.secao_estrutura(_cn, emp_f.split(" — ")[-1] if " — " in emp_f else emp_f, chave="soc_f")
     st.divider()
