@@ -163,6 +163,7 @@ METRICAS = {
     "ativo_total": ("Ativo total", "mm", "Balanço e dívida"),
     "ncav": ("NCAV (Graham)", "mm", "Balanço e dívida"),
     "margem_bruta": ("Margem bruta", "pct", "Margens e retorno"),
+    "margem_ebit": ("Margem EBIT", "pct", "Margens e retorno"),
     "margem_ebitda": ("Margem EBITDA (IFRS 16)", "pct", "Margens e retorno"),
     "margem_ebitda_pre_ifrs16": ("Margem EBITDA pré-IFRS 16", "pct", "Margens e retorno"),
     "margem_liquida": ("Margem líquida", "pct", "Margens e retorno"),
@@ -228,7 +229,8 @@ METRICAS = {
 }
 ROT = {k: v[0] for k, v in METRICAS.items()}
 # razões agregadas do setor = soma do numerador / soma do denominador (só empresas com os dois)
-AGREG = {"margem_bruta": ("lucro_bruto", "receita"), "margem_ebitda": ("ebitda", "receita"),
+AGREG = {"margem_bruta": ("lucro_bruto", "receita"), "margem_ebit": ("ebit", "receita"),
+         "margem_ebitda": ("ebitda", "receita"),
          "margem_ebitda_pre_ifrs16": ("ebitda_pre_ifrs16", "receita"), "margem_liquida": ("lucro_liquido", "receita"),
          "roe_pl_final": ("lucro_liquido", "patrimonio_liquido"), "capex_org_receita": ("capex_organico", "receita"),
          "capex_org_da": ("capex_organico", "da"), "div_liq_ebitda_ifrs16": ("div_liq_com_arrend", "ebitda"),
@@ -460,6 +462,10 @@ def enriquecer(base: pd.DataFrame) -> pd.DataFrame:
         base[c] = base[c].fillna("")
     base["rotulo"] = base["ticker"] + " — " + base["empresa"]
     base["alerta"] = base["notas"].str.contains("implausível|ausente|alerta", regex=True)
+    # margem EBIT = EBIT ÷ receita líquida (mesmo critério da margem EBITDA do coletor: vazio com receita 0).
+    # Concessões: EBIT e receita já sem a construção; EUA: EBIT US GAAP
+    _rec = pd.to_numeric(base["receita"], errors="coerce")
+    base["margem_ebit"] = pd.to_numeric(base["ebit"], errors="coerce") / _rec.where(_rec != 0)
     # DuPont: ROE (LL ÷ PL final) = margem líquida × giro do ativo × alavancagem (ativo ÷ PL)
     base["giro_ativo"] = base["receita"] / base["ativo_total"].where(base["ativo_total"] > 0)
     base["alavancagem_ativo_pl"] = base["ativo_total"] / base["patrimonio_liquido"].where(base["patrimonio_liquido"] > 0)
