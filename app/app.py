@@ -3792,7 +3792,10 @@ shoppings, imóveis, holdings e demais empresas do setor "Financeiro" da B3 est�
   subconta da DRE (3.01/3.02) → DVA (7.01.03 "Receitas refs. à construção de ativos próprios", aceita só quando a
   receita líquida da DRE a comporta; o custo vem da DVA ou é receita − margem da DFC) → custo da DRE + margem da DFC
   (sem margem identificada, receita = custo). Sem receita de construção identificada, só a margem de construção da DFC
-  (se houver) sai dos lucros. Coluna `fonte_construcao` mostra a origem; os valores reportados seguem disponíveis
+  (se houver) sai dos lucros. Trimestre em que o ITR não traz a linha, num ano em que a DFP traz: construção do ano
+  (DFP) − trimestres identificados (com mais de um trimestre sem a linha, o restante e a margem são rateados pelo capex
+  desses trimestres; limite de 90% da receita do trimestre), e o LTM passa a ser a soma dos 4 trimestres — cálculo
+  próprio. Coluna `fonte_construcao` mostra a origem; os valores reportados seguem disponíveis
   (grupo "Concessões (construção)").
 - Setor elétrico — EBITDA ajustado (≈ EBITDA regulatório/caixa). No IFRS (CPC 47 / ICPC 01) o EBITDA de transmissora
   inclui receita de construção, remuneração e correção monetária (IPCA/IGP-M) do ativo de contrato, que não são caixa;
