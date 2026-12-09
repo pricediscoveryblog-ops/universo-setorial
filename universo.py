@@ -333,6 +333,132 @@ def _dfc_confiavel(snaps: list[dict], tol: float = 0.10, n: int = 2) -> bool:
     return bool(rec) and all(rec)
 
 
+# ------------------------------------------------- construção: trimestres pelo ano fechado (DFP) e LTM
+# A diferença de acumulados só dá a construção do trimestre quando os dois acumulados (ITR/DFP) trazem a linha. Quando
+# um deles não traz (a empresa divulga a construção na DFP e em só parte dos ITRs, ou troca DVA por DRE no ano), o
+# trimestre fica sem construção e a receita, com ela dentro. Regra (só concessões de SEG_CONSTRUCAO):
+#  1. Ano com DFP que identifica a construção e os 4 trimestres na base: construção dos trimestres sem valor =
+#     construção do ano − trimestres identificados (um faltando: por diferença; mais de um: rateio pelo capex orgânico
+#     desses trimestres). A margem de construção do ano segue a mesma conta. Limite: 90% da receita do trimestre.
+#  2. LTM = soma da construção dos 4 trimestres, quando algum deles veio da regra 1.
+# Mesma regra do coletor-concessoes (coletor/financeiro.py), que além disso estima pelo capex o que sobra.
+RX_SEM_CONSTR = re.compile(r"^(não identificada|só margem)")
+TETO_CONSTR = 0.9
+COLS_LUCRO_CONSTR = ("lucro_bruto", "ebit", "ebitda", "ebitda_pre_ifrs16")
+COLS_LL_CONSTR = ("lucro_liquido", "lucro_controladores")
+
+
+def _sem_construcao(b: pd.DataFrame) -> pd.Series:
+    return b["fonte_construcao"].fillna("").astype(str).str.match(RX_SEM_CONSTR) | \
+        pd.to_numeric(b["receita_construcao"], errors="coerce").isna()
+
+
+def _aplicar_construcao(b: pd.DataFrame, i, rc: float, cc: float, fonte: str) -> None:
+    """Grava receita/custo de construção na linha i e refaz receita, CPV e lucros (descontando a margem já retirada)."""
+    marg_ant = b.at[i, "margem_construcao"] if "margem_construcao" in b else 0.0
+    marg_ant = 0.0 if pd.isna(marg_ant) else float(marg_ant)
+    marg = rc - cc
+    b.at[i, "receita_construcao"], b.at[i, "custo_construcao"] = rc, cc
+    if pd.notna(b.at[i, "receita_reportada"]):
+        b.at[i, "receita"] = b.at[i, "receita_reportada"] - rc
+    cpv_rep = b.at[i, "cpv_reportado"] if "cpv_reportado" in b and pd.notna(b.at[i, "cpv_reportado"]) else b.at[i, "cpv"]
+    if pd.notna(cpv_rep):
+        b.at[i, "cpv"] = cpv_rep - cc
+    d = marg - marg_ant
+    if d:
+        for k in COLS_LUCRO_CONSTR:
+            if k in b and pd.notna(b.at[i, k]):
+                b.at[i, k] = b.at[i, k] - d
+        for k in COLS_LL_CONSTR:
+            if k in b and pd.notna(b.at[i, k]):
+                b.at[i, k] = b.at[i, k] - d * (1 - cs.IR_CS_CONSTRUCAO)
+    b.at[i, "margem_construcao"] = marg
+    b.at[i, "fonte_construcao"] = fonte
+
+
+def _refazer_razoes(b: pd.DataFrame, idx) -> None:
+    if not len(idx):
+        return
+    """Refaz as métricas derivadas (margens, alavancagem, coberturas) das linhas alteradas, com cs.derivadas."""
+    for i in idx:
+        try:
+            m = cs.derivadas({k: (np.nan if v is None else v) for k, v in b.loc[i].to_dict().items()},
+                             anual=b.at[i, "tipo"] != "trimestral")
+        except Exception:  # noqa: BLE001 — linha sem algum campo: refaz só as margens
+            rec = pd.to_numeric(b.at[i, "receita"], errors="coerce")
+            for col, num in (("margem_bruta", "lucro_bruto"), ("margem_ebitda", "ebitda"), ("margem_liquida", "lucro_liquido")):
+                if col in b and num in b:
+                    b.at[i, col] = b.at[i, num] / rec if pd.notna(rec) and rec else np.nan
+            continue
+        for k in DERIVADAS:
+            if k in b and k in m:
+                b.at[i, k] = m[k]
+
+
+def reconciliar_construcao(base: pd.DataFrame) -> pd.DataFrame:
+    """Aplica as regras 1 e 2 acima às empresas de SEG_CONSTRUCAO. Marca receita_construcao_diferenca=True."""
+    if base.empty or "receita_construcao" not in base or "segmento" not in base:
+        return base
+    b = base.copy()
+    b["receita_construcao_diferenca"] = False
+    concess = b["segmento"].map(lambda x: cs.norm(x) in SEG_CONSTRUCAO if pd.notna(x) else False)
+    if not concess.any():
+        return b
+    sem = _sem_construcao(b)
+    mexidos = []
+    for _i, a in b[concess & (b["tipo"] == "anual") & ~sem].iterrows():
+        q = b[(b["cnpj"] == a["cnpj"]) & (b["tipo"] == "trimestral") & (b["exercicio"] == a["exercicio"])]
+        if len(q) != 4 or set(q["trimestre"]) != {1, 2, 3, 4}:
+            continue
+        falta = q.index[sem[q.index]]
+        if not len(falta):
+            continue
+        ok = q.index.difference(falta)
+        rc_q = pd.to_numeric(b.loc[ok, "receita_construcao"], errors="coerce")
+        cc_q = pd.to_numeric(b.loc[ok, "custo_construcao"], errors="coerce").fillna(rc_q)
+        resto = max(float(a["receita_construcao"]) - float(rc_q.sum()), 0.0)
+        cc_a = pd.to_numeric(a.get("custo_construcao"), errors="coerce")
+        m_a = float(a["receita_construcao"]) - float(cc_a) if pd.notna(cc_a) else 0.0
+        m_resto = float(np.clip(m_a - float((rc_q - cc_q).sum()), 0.0, resto)) if resto > 0 else 0.0
+        cap = pd.to_numeric(b.loc[falta, "capex_organico"], errors="coerce").clip(lower=0).fillna(0)
+        rec = pd.to_numeric(b.loc[falta, "receita_reportada"], errors="coerce").clip(lower=0).fillna(0)
+        w = cap if cap.sum() > 0 else (rec if rec.sum() > 0 else pd.Series(1.0, index=falta))
+        w = w / w.sum()
+        fonte = (f"por diferença: DFP {a['exercicio']} − trimestres identificados" if len(falta) == 1 else
+                 f"rateio pelo capex: DFP {a['exercicio']} − trimestres identificados ({len(falta)} trimestres sem valor)")
+        for i in falta:
+            rc, mg = resto * w[i], m_resto * w[i]
+            rr = b.at[i, "receita_reportada"]
+            if pd.notna(rr) and rr > 0 and rc > TETO_CONSTR * rr:
+                mg = mg * TETO_CONSTR * rr / rc if rc else 0.0
+                rc = TETO_CONSTR * rr
+            _aplicar_construcao(b, i, rc, rc - mg, fonte)
+            b.at[i, "receita_construcao_diferenca"] = True
+            mexidos.append(i)
+    # LTM pela soma dos 4 trimestres (só onde algum trimestre veio por diferença)
+    dt = pd.to_datetime(b["dt_fim"])
+    for cnpj in b.loc[mexidos, "cnpj"].unique():
+        q = b[(b["cnpj"] == cnpj) & (b["tipo"] == "trimestral")].assign(_dt=dt).sort_values("_dt").set_index("_dt")
+        for i in b.index[(b["cnpj"] == cnpj) & (b["tipo"] == "ltm")]:
+            d_ = dt[i]
+            jan = q[q.index <= d_].tail(4)
+            if len(jan) != 4 or jan.index.max() != d_ or jan.index.min() < d_ - pd.Timedelta(days=300):
+                continue
+            if not jan["receita_construcao_diferenca"].any():
+                continue
+            rc = pd.to_numeric(jan["receita_construcao"], errors="coerce")
+            if rc.isna().any():
+                continue
+            cc = pd.to_numeric(jan["custo_construcao"], errors="coerce").fillna(rc)
+            _aplicar_construcao(b, i, float(rc.sum()), float(cc.sum()), "soma dos 4 trimestres (parte por diferença do ano)")
+            b.at[i, "receita_construcao_diferenca"] = True
+            mexidos.append(i)
+    _refazer_razoes(b, mexidos)
+    print(f"  construção pelo ano fechado: {int((b['receita_construcao_diferenca'] & (b['tipo'] == 'trimestral')).sum())} "
+          f"trimestres e {int((b['receita_construcao_diferenca'] & (b['tipo'] == 'ltm')).sum())} LTM", flush=True)
+    return b
+
+
 def montar_empresa(snaps: list[dict], n_anos: int, construcao: bool = False,
                    eletrica: dict | None = None) -> tuple[list, list, list]:
     """Retorna (linhas, auditoria, info) para uma empresa. construcao=True: concessão do modelo do intangível,
@@ -563,6 +689,7 @@ def rodar(n_anos: int = 10, atualizar_b3: bool = False, limite: int = 0):
 
     SAIDA.mkdir(parents=True, exist_ok=True)
     base = pd.DataFrame(linhas)
+    base = reconciliar_construcao(base)   # trimestres sem a linha de construção pelo ano fechado (DFP); LTM pela soma
     base.to_csv(SAIDA / "base.csv.gz", index=False, compression="gzip")
     pd.DataFrame(cob).to_csv(SAIDA / "cobertura.csv", index=False)
     if aud:
