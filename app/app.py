@@ -114,6 +114,8 @@ METRICAS = {
     "ebitda": ("EBITDA (IFRS 16)", "mm", "Resultado"),
     "ebitda_pre_ifrs16": ("EBITDA pré-IFRS 16", "mm", "Resultado"),
     "lucro_liquido": ("Lucro líquido", "mm", "Resultado"),
+    # controladores: mesma base para não financeiras e bancos/seguradoras (indicadores comuns do modo "Todas")
+    "ll_ctrl": ("Lucro líquido (controladores)", "mm", "Resultado"),
     "resultado_financeiro": ("Resultado financeiro líquido", "mm", "Resultado"),
     # concessões do modelo do intangível (rodovias, saneamento, portos/aeroportos, ferrovias, hidrovias): a receita
     # de construção (ICPC 01) sai da receita e do CPV, e a margem de construção sai dos lucros (ver Metodologia)
@@ -160,6 +162,7 @@ METRICAS = {
     "div_liq_com_arrend": ("Dívida líquida c/ arrendamento", "mm", "Balanço e dívida"),
     "div_liq_sem_arrend": ("Dívida líquida s/ arrendamento", "mm", "Balanço e dívida"),
     "patrimonio_liquido": ("Patrimônio líquido", "mm", "Balanço e dívida"),
+    "pl_ctrl": ("PL (controladores)", "mm", "Balanço e dívida"),
     "ativo_total": ("Ativo total", "mm", "Balanço e dívida"),
     "ncav": ("NCAV (Graham)", "mm", "Balanço e dívida"),
     "margem_bruta": ("Margem bruta", "pct", "Margens e retorno"),
@@ -168,10 +171,12 @@ METRICAS = {
     "margem_ebitda_pre_ifrs16": ("Margem EBITDA pré-IFRS 16", "pct", "Margens e retorno"),
     "margem_liquida": ("Margem líquida", "pct", "Margens e retorno"),
     "roe_pl_final": ("ROE (LL / PL final)", "pct", "Margens e retorno"),
+    "roe_ctrl": ("ROE (controladores: lucro ÷ PL)", "pct", "Margens e retorno"),
     # payout = dividendos + JCP pagos (DFC) ÷ lucro líquido dos controladores; crescimento estrutural (sustentável)
     # g = ROE × (1 − payout): quanto o PL cresce só com o lucro retido. Vazios no trimestral e com lucro ≤ 0
     "payout_ll": ("Payout (dividendos + JCP pagos ÷ lucro líquido)", "pct", "Margens e retorno"),
     "g_estrutural": ("Crescimento estrutural (ROE × (1 − payout))", "pct", "Margens e retorno"),
+    "g_ctrl": ("Crescimento estrutural (ROE controladores × (1 − payout))", "pct", "Margens e retorno"),
     "roic_caixa": ("ROIC caixa (NOPAT + D&A − capex org. − arrend. ÷ CI)", "pct", "Margens e retorno"),
     "roic_trad": ("ROIC tradicional (NOPAT ÷ CI c/ arrendamento)", "pct", "Margens e retorno"),
     "roic_caixa_ex_goodwill": ("ROIC caixa ex-goodwill (numerador do ROIC caixa ÷ CI − goodwill)", "pct",
@@ -196,8 +201,10 @@ METRICAS = {
     "cresc_ebitda": ("Crescimento do EBITDA (a/a)", "pct", "Crescimento"),
     "cresc_ebit": ("Crescimento do EBIT (a/a)", "pct", "Crescimento"),
     "cresc_lucro_liquido": ("Crescimento do lucro líquido (a/a)", "pct", "Crescimento"),
+    "cresc_ll_ctrl": ("Crescimento do lucro líquido (controladores) (a/a)", "pct", "Crescimento"),
     "cresc_ativo_total": ("Crescimento do ativo total (a/a)", "pct", "Crescimento"),
     "cresc_patrimonio_liquido": ("Crescimento do patrimônio líquido (a/a)", "pct", "Crescimento"),
+    "cresc_pl_ctrl": ("Crescimento do PL (controladores) (a/a)", "pct", "Crescimento"),
     "cresc_capex_organico": ("Crescimento do capex orgânico (a/a)", "pct", "Crescimento"),
     "cresc_capex_total": ("Crescimento do capex total c/ aquisições (a/a)", "pct", "Crescimento"),
     "cresc_caixa": ("Crescimento do caixa + aplicações CP (a/a)", "pct", "Crescimento"),
@@ -232,7 +239,8 @@ ROT = {k: v[0] for k, v in METRICAS.items()}
 AGREG = {"margem_bruta": ("lucro_bruto", "receita"), "margem_ebit": ("ebit", "receita"),
          "margem_ebitda": ("ebitda", "receita"),
          "margem_ebitda_pre_ifrs16": ("ebitda_pre_ifrs16", "receita"), "margem_liquida": ("lucro_liquido", "receita"),
-         "roe_pl_final": ("lucro_liquido", "patrimonio_liquido"), "capex_org_receita": ("capex_organico", "receita"),
+         "roe_pl_final": ("lucro_liquido", "patrimonio_liquido"), "roe_ctrl": ("ll_ctrl", "pl_ctrl"),
+         "capex_org_receita": ("capex_organico", "receita"),
          "capex_org_da": ("capex_organico", "da"), "div_liq_ebitda_ifrs16": ("div_liq_com_arrend", "ebitda"),
          "div_liq_ebitda_pre_ifrs16": ("div_liq_sem_arrend", "ebitda_pre_ifrs16"),
          "giro_ativo": ("receita", "ativo_total"), "alavancagem_ativo_pl": ("ativo_total", "patrimonio_liquido"),
@@ -257,9 +265,17 @@ AGREG = {"margem_bruta": ("lucro_bruto", "receita"), "margem_ebit": ("ebit", "re
 AUX_COB = ["desp_fin_liquida", "ebitda_menos_ir", "caixa_servico_divida", "caixa_servico_pos_capex", "ebitda_ir_capex",
            "servico_divida_c_arrend", "caixa_servico_ajustado", "lucro_base_payout"]
 AGREG_DEN_POS = {"cob_ebit_res_fin", "cob_juros_caixa", "dscr_ebitda", "dscr_pos_capex", "dscr_capex_arrend_den",
-                 "dscr_ebitda_arrend_den", "dscr_ebitda_ajustado", "div_liq_ebitda_ajustado", "payout_ll"}
+                 "dscr_ebitda_arrend_den", "dscr_ebitda_ajustado", "div_liq_ebitda_ajustado", "payout_ll",
+                 "roe_ctrl"}
 PADRAO = ["receita", "ebitda", "margem_ebitda", "lucro_liquido", "div_liq_ebitda_ifrs16", "capex_organico"]
 TIPOS = {"Anual": "anual", "LTM (últimos 12 meses)": "ltm", "Trimestral": "trimestral"}
+
+# Universo das abas Visão do setor, Ranking e Filtro por indicador (só no Brasil, onde há a base de bancos e seguradoras):
+#   Todas = não financeiras + bancos e seguradoras, só com os indicadores que valem para os dois planos de contas;
+#   Não financeiras = todos os indicadores da base principal; Bancos e seguradoras = indicadores próprios do setor.
+UNIVERSOS = ["Todas", "Não financeiras", "Bancos e seguradoras"]
+COMUNS = ["ll_ctrl", "pl_ctrl", "roe_ctrl", "payout_ll", "g_ctrl", "dividendos_pagos", "cresc_ll_ctrl", "cresc_pl_ctrl",
+          "valor_mercado", "p_l", "p_vpa", "dividend_yield"]
 
 # Bancos e seguradoras: (rótulo, formato, agregação do setor)
 # agregação: "soma" | (numerador, denominador) para razão das somas | None (só mediana)
@@ -462,6 +478,7 @@ def enriquecer(base: pd.DataFrame) -> pd.DataFrame:
         base[c] = base[c].fillna("")
     base["rotulo"] = base["ticker"] + " — " + base["empresa"]
     base["alerta"] = base["notas"].str.contains("implausível|ausente|alerta", regex=True)
+    base = calc_controladores(base)
     # margem EBIT = EBIT ÷ receita líquida (mesmo critério da margem EBITDA do coletor: vazio com receita 0).
     # Concessões: EBIT e receita já sem a construção; EUA: EBIT US GAAP
     _rec = pd.to_numeric(base["receita"], errors="coerce")
@@ -487,6 +504,18 @@ def enriquecer(base: pd.DataFrame) -> pd.DataFrame:
     return calc_payout(base)
 
 
+def calc_controladores(b: pd.DataFrame) -> pd.DataFrame:
+    """Lucro e PL dos controladores (sem a linha, lucro líquido / PL total) e ROE dos controladores. É a base comum a
+    não financeiras e bancos/seguradoras (modo "Todas"). ROE vazio no trimestral (lucro de 1 trimestre) e com PL ≤ 0."""
+    def num(c):
+        return pd.to_numeric(b[c], errors="coerce") if c in b.columns else pd.Series(np.nan, index=b.index)
+    b["ll_ctrl"] = num("lucro_controladores").fillna(num("lucro_liquido"))
+    b["pl_ctrl"] = num("pl_controladores").fillna(num("patrimonio_liquido"))
+    fluxo_ok = b["tipo"].astype(str) != "trimestral"
+    b["roe_ctrl"] = (b["ll_ctrl"] / b["pl_ctrl"].where(b["pl_ctrl"] > 0)).where(fluxo_ok)
+    return b
+
+
 def calc_payout(base: pd.DataFrame) -> pd.DataFrame:
     """Payout e crescimento estrutural. Qualquer coluna ausente ou erro -> métricas vazias (o app não cai).
     Payout = dividendos + JCP pagos no período (DFC, regime de caixa, só acionistas da controladora) ÷ lucro líquido
@@ -503,8 +532,9 @@ def calc_payout(base: pd.DataFrame) -> pd.DataFrame:
         base["lucro_base_payout"] = ll_ok
         base["payout_ll"] = num("dividendos_pagos") / ll_ok
         base["g_estrutural"] = (num("roe_pl_final") * (1 - base["payout_ll"])).where(fluxo_ok)
+        base["g_ctrl"] = (num("roe_ctrl") * (1 - base["payout_ll"])).where(fluxo_ok)
     except Exception:
-        for c in ("lucro_base_payout", "payout_ll", "g_estrutural"):
+        for c in ("lucro_base_payout", "payout_ll", "g_estrutural", "g_ctrl"):
             base[c] = np.nan
     return base
 
@@ -681,24 +711,25 @@ def curva_juros(pj: pd.DataFrame, d, tipo_c: str, anos) -> np.ndarray:
     return (1 + taxa("PREFIXADOS")) / (1 + taxa("IPCA")) - 1
 
 
-CRESC_BASE = ["receita", "lucro_bruto", "ebitda", "ebit", "lucro_liquido", "ativo_total", "patrimonio_liquido",
-              "capex_organico", "capex_total", "caixa", "divida_bruta_ex_arrend", "div_liq_com_arrend",
+CRESC_BASE = ["receita", "lucro_bruto", "ebitda", "ebit", "lucro_liquido", "ll_ctrl", "ativo_total", "patrimonio_liquido",
+              "pl_ctrl", "capex_organico", "capex_total", "caixa", "divida_bruta_ex_arrend", "div_liq_com_arrend",
               "div_liq_sem_arrend"]
 # níveis que podem ser negativos (dívida líquida < 0 = caixa líquido): no agregado do setor entram todas as empresas
 # com os dois valores, com o sinal (Σ atual ÷ Σ anterior, só se Σ anterior > 0); na empresa, a/a segue vazio com base ≤ 0
 CRESC_COM_SINAL = {"div_liq_com_arrend", "div_liq_sem_arrend"}
 
 
-def calc_crescimento(b: pd.DataFrame) -> pd.DataFrame:
+def calc_crescimento(b: pd.DataFrame, colunas: list | None = None) -> pd.DataFrame:
     """Crescimento a/a de cada linha absoluta, guardando também o valor do ano anterior (<col>_ant), usado no
     agregado do setor (Σ atual ÷ Σ anterior − 1, só com empresas que têm os dois valores e base positiva).
-    Vazio quando a base anterior é ≤ 0."""
+    Vazio quando a base anterior é ≤ 0. colunas: só essas linhas (padrão: CRESC_BASE)."""
     partes = []
     for tp in ("anual", "ltm", "trimestral"):
         x = b[b["tipo"] == tp].dropna(subset=["dt_fim"]).sort_values("dt_fim")
         if x.empty:
             continue
-        cols = [c for c in CRESC_BASE if c in x.columns]
+        cols = [c for c in (colunas or CRESC_BASE) if c in x.columns]
+        x = x.drop(columns=[c + "_ant" for c in cols if c + "_ant" in x.columns])
         ant = x[["cnpj", "dt_fim"] + cols].copy()
         ant["dt_fim"] = ant["dt_fim"] + pd.DateOffset(years=1)
         x = pd.merge_asof(x, ant.sort_values("dt_fim"), on="dt_fim", by="cnpj", suffixes=("", "_ant"),
@@ -753,6 +784,44 @@ def calc_cresc_fin_per(f: pd.DataFrame) -> pd.DataFrame:
         a = f[c + "_ant"].where(f[c + "_ant"] > 0)
         f[k] = f[c] / a - 1
     return f
+
+
+def linhas_financeiras(fin: pd.DataFrame, fin_per: pd.DataFrame, mult: pd.DataFrame) -> pd.DataFrame:
+    """Bancos e seguradoras no formato da base principal (uma linha por instituição × período, tipo anual | ltm |
+    trimestral), para entrarem na barra lateral e nas abas Visão do setor, Ranking e Filtro por indicador. Mantém os
+    indicadores próprios (FIN) e acrescenta os comuns às não financeiras com a MESMA regra: lucro e PL dos
+    controladores, ROE dos controladores, payout, crescimento estrutural, crescimento a/a e múltiplos de mercado no
+    ponto no tempo (mesma junção dos múltiplos da base principal)."""
+    if fin.empty:
+        return pd.DataFrame()
+    partes = [fin.drop(columns=["valor_mercado", "p_l"], errors="ignore")]
+    if not fin_per.empty:
+        partes.append(fin_per.drop(columns=["valor_mercado", "p_l"], errors="ignore"))
+    f = pd.concat(partes, ignore_index=True)
+    f["cnpj"] = f["cnpj"].astype(str).str.zfill(14)
+    f["dt_fim"] = pd.to_datetime(f["dt_fim"], errors="coerce")
+    f["exercicio"] = pd.to_numeric(f["exercicio"], errors="coerce")
+    f = f.dropna(subset=["dt_fim"]).sort_values("dt_fim").drop_duplicates(["cnpj", "tipo", "dt_fim"], keep="last")
+    for c in ("ticker", "empresa", "subsetor", "segmento", "notas"):
+        f[c] = f[c].fillna("") if c in f.columns else ""
+    f["setor"] = "Financeiro"                   # classificação B3 (subsetor e segmento vêm da própria B3)
+    f["rotulo"] = f["ticker"] + " — " + f["empresa"]
+    f["alerta"] = False
+    f["financeira"] = True
+    f = calc_controladores(f)
+    f = calc_crescimento(f, ["ll_ctrl", "pl_ctrl"])
+    f = calc_payout(f)
+    # dividendo pago negativo na DFC de instituição financeira = captura com sinal trocado: payout vazio
+    neg = pd.to_numeric(f["dividendos_pagos"], errors="coerce") < 0
+    f.loc[neg, ["payout_ll", "lucro_base_payout", "g_ctrl"]] = np.nan
+    if not mult.empty:
+        f = juntar_mult(f, mult)
+    else:
+        for c in ("valor_mercado", "p_l", "p_vpa", "dividend_yield"):
+            f[c] = np.nan
+    if "m_lucro_12m" not in f.columns:
+        f["m_lucro_12m"] = np.nan
+    return f.reset_index(drop=True)
 
 
 def indice_acumulado(niveis: pd.DataFrame, com_sinal: bool = False) -> pd.Series:
@@ -1461,7 +1530,7 @@ else:
 # cache de carregar()/carregar_eua() só olha os arquivos de dados, não o código das derivadas. Métrica nova ausente ->
 # limpa o cache e recarrega uma vez; se ainda faltar, a coluna entra vazia (a aba não cai com KeyError).
 _faltam_base = [c for c in CRESC_BASE if c in base.columns and "cresc_" + c not in base.columns] + \
-               [c for c in ("payout_ll", "lucro_base_payout", "g_estrutural") if c not in base.columns]
+               [c for c in ("payout_ll", "lucro_base_payout", "g_estrutural", "roe_ctrl", "g_ctrl") if c not in base.columns]
 if _faltam_base and not st.session_state.get("_base_recarregada"):
     st.session_state["_base_recarregada"] = True
     carregar.clear()
@@ -1469,6 +1538,10 @@ if _faltam_base and not st.session_state.get("_base_recarregada"):
     st.rerun()
 for _k in [k for k in METRICAS if k not in base.columns]:
     base[_k] = np.nan
+# bancos e seguradoras no formato da base principal (barra lateral, Visão do setor, Ranking, Filtro por indicador).
+# Base pequena (~30 instituições): montada a cada execução, sem cache.
+fin_lin = pd.DataFrame() if EUA else linhas_financeiras(fin, fin_per, mult)
+TEM_FIN = not fin_lin.empty
 
 # ------------------------------------------------------------------ navegação: clique numa empresa -> aba Empresa
 _dest = st.session_state.pop("_ir_empresa", None)
@@ -1525,7 +1598,9 @@ if meta is not None:
 
 tipo_rot = st.sidebar.radio("Periodicidade", list(TIPOS), horizontal=False)
 tipo = TIPOS[tipo_rot]
-df_t = base[base["tipo"] == tipo]
+df_t = base[base["tipo"] == tipo].assign(financeira=False)
+if TEM_FIN:
+    df_t = pd.concat([df_t, fin_lin[fin_lin["tipo"] == tipo]], ignore_index=True)
 
 setores = sorted(x for x in df_t["setor"].unique() if x)
 sel_setor = st.sidebar.multiselect("Setor", setores, placeholder="Todos")
@@ -1559,8 +1634,30 @@ else:
 
 if st.sidebar.checkbox("Esconder períodos com alerta de qualidade", value=False,
                        help="Trimestres com diferença implausível, acumulado ausente ou LTM que inclui esses trimestres."):
-    setor_f = setor_f[~setor_f["alerta"]]
+    setor_f = setor_f[~setor_f["alerta"].astype(bool)]
 filtrado = setor_f[setor_f["rotulo"].isin(sel_emp)] if sel_emp else setor_f
+# só não financeiras: abas Empresa (bancos e seguradoras têm seletor próprio) e Dados e download
+_nf = lambda d: d[~d["financeira"].astype(bool)] if "financeira" in d.columns else d
+filtrado_nf, df_t_nf = _nf(filtrado), _nf(df_t)
+
+
+def recorte_universo(d: pd.DataFrame, modo: str) -> pd.DataFrame:
+    """Linhas do universo escolhido: Todas, Não financeiras ou Bancos e seguradoras."""
+    if "financeira" not in d.columns or modo == "Todas":
+        return d
+    fin_ = d["financeira"].astype(bool)
+    return d[fin_] if modo == "Bancos e seguradoras" else d[~fin_]
+
+
+def seletor_universo(chave: str, alvo=None) -> str:
+    """Rádio do universo de empresas (só no Brasil, com a base de bancos e seguradoras)."""
+    if not TEM_FIN:
+        return "Não financeiras"
+    return (alvo or st).radio("Universo", UNIVERSOS, horizontal=True, key=chave,
+                              help="Todas: não financeiras + bancos e seguradoras, só com indicadores que valem para os "
+                                   "dois (lucro, PL, ROE, payout, crescimento, P/L, P/VPA, dividend yield). Não "
+                                   "financeiras: todos os indicadores da base principal. Bancos e seguradoras: "
+                                   "indicadores próprios do setor (margem financeira, PDD, carteira, eficiência…).")
 
 grupos = {}
 for k, (_, _, g) in METRICAS.items():
@@ -1980,12 +2077,19 @@ if EUA:
         st.session_state["aba_principal"] = "Altas e baixas"
     aba_var, aba_setor, aba_emp, aba_rank, aba_scr, aba_cal, aba_jur, aba_mac, aba_dados, aba_cob, aba_met = st.tabs(
         _abas_eua, key="aba_principal", on_change="rerun")
-    aba_fin = None          # sem dados nos EUA (bloco de bancos e seguradoras fica desligado)
 else:
-    aba_var, aba_setor, aba_emp, aba_rank, aba_scr, aba_cal, aba_fin, aba_jur, aba_mac, aba_dados, aba_cob, aba_met = st.tabs(
-        ["Altas e baixas", "Visão do setor", "Empresa", "Ranking", "Filtro por indicador", "Calendário de resultados",
-         "Financeiro (bancos e seguradoras)", "Juros (ETTJ)", "Macro (inflação, PIB, câmbio)", "Dados e download", "Cobertura", "Metodologia"],
-        key="aba_principal", on_change="rerun")
+    # dez/2026: a aba "Financeiro (bancos e seguradoras)" virou o universo 'Bancos e seguradoras' da Visão do setor e
+    # a aba "Metodologia" virou "Manual do usuário" (uso de cada aba + metodologia)
+    _abas_br = ["Altas e baixas", "Visão do setor", "Empresa", "Ranking", "Filtro por indicador",
+                "Calendário de resultados", "Juros (ETTJ)", "Macro (inflação, PIB, câmbio)", "Dados e download",
+                "Cobertura", "Manual do usuário"]
+    _antigas = {"Financeiro (bancos e seguradoras)": "Visão do setor", "Metodologia": "Manual do usuário"}
+    if st.session_state.get("aba_principal") in _antigas:
+        st.session_state["aba_principal"] = _antigas[st.session_state["aba_principal"]]
+    elif st.session_state.get("aba_principal") not in (None, *_abas_br):
+        st.session_state["aba_principal"] = "Altas e baixas"
+    aba_var, aba_setor, aba_emp, aba_rank, aba_scr, aba_cal, aba_jur, aba_mac, aba_dados, aba_cob, aba_met = st.tabs(
+        _abas_br, key="aba_principal", on_change="rerun")
 st.caption("Dica: clique numa empresa nas tabelas ou no gráfico do Ranking para abri-la na aba Empresa.")
 
 # -------- Visão do setor: um indicador, série histórica completa, participação de cada empresa
@@ -2015,6 +2119,11 @@ def agregado_setor(df: pd.DataFrame, m: str) -> pd.Series:
         if ok.empty:
             return pd.Series(dtype=float)
         return (agregado_setor(ok, "roe_pl_final") * (1 - agregado_setor(ok, "payout_ll"))).astype(float)
+    if m == "g_ctrl":
+        ok = df[df["g_ctrl"].notna()]
+        if ok.empty:
+            return pd.Series(dtype=float)
+        return (agregado_setor(ok, "roe_ctrl") * (1 - agregado_setor(ok, "payout_ll"))).astype(float)
     if m in ("gao", "gaf", "gat"):
         num, den = {"gao": ("cresc_ebit", "cresc_receita"), "gaf": ("cresc_lucro_liquido", "cresc_ebit"),
                     "gat": ("cresc_lucro_liquido", "cresc_receita")}[m]
@@ -2030,7 +2139,7 @@ def agregado_setor(df: pd.DataFrame, m: str) -> pd.Series:
         g = ok.groupby("_c")[[c, c + "_ant"]].sum()
         return (g[c] / g[c + "_ant"] - 1).astype(float)
     if m in AGREG:
-        if tipo == "trimestral" and m in ("roe_pl_final", "div_liq_ebitda_ifrs16", "div_liq_ebitda_pre_ifrs16",
+        if tipo == "trimestral" and m in ("roe_pl_final", "roe_ctrl", "div_liq_ebitda_ifrs16", "div_liq_ebitda_pre_ifrs16",
                                            "div_liq_ebitda_ajustado", "payout_ll"):
             return pd.Series(dtype=float)
         n, dn = AGREG[m]
@@ -2044,13 +2153,223 @@ def agregado_setor(df: pd.DataFrame, m: str) -> pd.Series:
     return pd.Series(dtype=float)
 
 
-with aba_setor:
+# Notas por indicador de bancos e seguradoras (texto do Manual do usuário, seção Bancos e seguradoras).
+NOTAS_FIN = {
+    "lucro_antes_ir": "Linha da DRE 'Resultado antes dos tributos sobre o lucro' (IFRS) ou 'Resultado "
+                      "antes da tributação/participações' (COSIF), consolidado (inclui não controladores). "
+                      "No COSIF vem antes da participação nos lucros (PLR); no IFRS a PLR já está nas despesas.",
+    "indice_eficiencia": "Definição própria: |pessoal + administrativas| ÷ (margem financeira antes da PDD + "
+                         "serviços fora da intermediação). Difere do índice divulgado por cada banco; use para "
+                         "comparar tendência, não nível. Vazio quando o banco não abre a PDD na DRE.",
+    "carteira_credito": "Aproximação pelas contas de operações de crédito / empréstimos a clientes do balanço; "
+                        "pode diferir da carteira ampliada divulgada.",
+    "despesa_pdd": "Vazio quando a PDD não aparece separada na DRE (ex.: Santander).",
+    "custo_credito": "PDD do período ÷ carteira de crédito bruta no fim do período (aproximação).",
+    "carteira_credito_bruta": "Operações de crédito do balanço, com a provisão somada de volta quando vem "
+                              "dentro da conta (COSIF). Sob IFRS a conta já é bruta.",
+    "provisao_carteira": "Saldo redutor de PDD / perdas esperadas ligado à carteira. Sob IFRS pode incluir "
+                         "perdas esperadas de TVM ao custo amortizado.",
+    "tvm": "Títulos e valores mobiliários e derivativos, somando todas as categorias (custo amortizado, "
+           "VJORA e VJR).",
+    "demais_ativos": "Resíduo: ativo total − carteira líquida − TVM (caixa, aplicações interfinanceiras, "
+                     "compulsórios, tributos, investimentos etc.).",
+    "cresc_pl_controladores": "PL dos controladores (PL total − não controladores), mesmo critério do ROE.",
+    "cresc_carteira_credito": "Carteira aproximada pelo balanço: quebras de captura (conta que muda de nome "
+                              "ou exercício sem dado) aparecem como saltos ou lacunas; confira os níveis em "
+                              "'Carteira de crédito'.",
+    "cresc_pdd": "Despesa de PDD do exercício contra a do anterior, em módulo. Exercícios com reversão "
+                 "líquida (PDD positiva na DRE) e bancos que não abrem a PDD na DRE ficam vazios.",
+}
+
+
+def visao_financeiras(setor_fin: pd.DataFrame, filtrado_fin: pd.DataFrame):
+    """Visão do setor, universo Bancos e seguradoras: indicadores próprios do plano de contas de instituição
+    financeira (FIN), série histórica, agregado do grupo, mediana e crescimento acumulado. Segue a barra lateral
+    (periodicidade, período, setor/subsetor/segmento e empresas). Definições no Manual do usuário."""
+    if setor_fin.empty:
+        st.info("Nenhum banco ou seguradora no filtro da barra lateral.")
+        return
+    st.caption("Bancos e seguradoras: plano de contas próprio (CVM, DFP no anual e ITR no LTM e no trimestral). "
+               "Métricas são definições próprias; conferir com os releases. Definições e fórmulas no Manual do usuário.")
+    anual_f = tipo == "anual"
+    c1, c2, c3 = st.columns([1.2, 1.2, 1])
+    seg_seg = setor_fin["segmento"].fillna("").str.contains("Segurad|Ressegurad", regex=True)
+    grupos_f = {"Bancos e financeiras": ~seg_seg, "Seguradoras e resseguradoras": seg_seg}
+    grp = c1.radio("Grupo", list(grupos_f), horizontal=True, key="fin_grupo")
+    ff = setor_fin[grupos_f[grp]].copy()
+    if ff.empty:
+        st.info("Nenhuma instituição deste grupo no filtro da barra lateral.")
+        return
+    opcoes = [k for k in FIN if k in ff.columns and ff[k].notna().any()] or list(FIN)
+    rot_ind_f = lambda k: FIN[k][0] + {"mm": " (R$ mm)", "pct": " (%)", "x": " (x)"}[FIN[k][1]]
+    inds_f = multiselect_seguro(c2, "Indicadores", opcoes, opcoes[:1], "fin_inds", format_func=rot_ind_f,
+                                help="Escolha um ou mais: cada indicador aparece em sequência, com tabela, "
+                                     "gráfico e download próprios.")
+    modo_f = c3.radio("Mostrar", ["Valores", "% do grupo"], horizontal=True, key="fin_modo",
+                      disabled=not any(FIN[k][1] == "mm" for k in inds_f))
+    # empresas escolhidas na barra lateral (só as deste grupo); vazio = todas do grupo
+    sel_f = sorted(set(filtrado_fin["rotulo"]) & set(ff["rotulo"])) if sel_emp else []
+    periodos_f = ordem_periodos(ff)
+    ff = ff.assign(_c=col_periodo(ff))
+    nome_per = "Exercício" if anual_f else "Período"
+    if not inds_f:
+        st.info("Escolha ao menos um indicador.")
+    tabs_fin = {}
+    for ind_f in inds_f:
+        if len(inds_f) > 1:
+            st.divider()
+            st.subheader(rot_ind_f(ind_f))
+        rot_f, fmt_f, agg_f = FIN[ind_f]
+        if not anual_f and ind_f == "p_l":
+            agg_f = ("valor_mercado", "m_lucro_12m")
+        pct_f = modo_f == "% do grupo" and fmt_f == "mm"
+        if agg_f == "cresc":
+            # crescimento do grupo: Σ atual ÷ Σ anterior − 1, só com instituições que têm os dois exercícios
+            cn_ = CRESC_FIN[ind_f]
+            ok = ff[(ff[cn_ + "_ant"] > 0) & ff[cn_].notna()]
+            g_ = ok.groupby("_c")[[cn_, cn_ + "_ant"]].sum()
+            tot_f = g_[cn_] / g_[cn_ + "_ant"] - 1
+            n_cresc = ok.groupby("_c")["cnpj"].nunique().reindex(periodos_f).fillna(0).astype(int)
+        elif agg_f == "soma":
+            tot_f = ff.groupby("_c")[ind_f].sum(min_count=1)
+        elif isinstance(agg_f, tuple):
+            n_, d_ = agg_f
+            ok = ff.dropna(subset=[n_, d_])
+            g_ = ok.groupby("_c")[[n_, d_]].sum()
+            tot_f = g_[n_].abs() / g_[d_].where(g_[d_] != 0) if ind_f == "custo_credito" else g_[n_] / g_[d_].where(g_[d_] != 0)
+            if not anual_f and tipo == "trimestral" and ind_f in ("roe", "roa", "custo_credito"):
+                tot_f = tot_f * 4  # mesmo critério da série por instituição (anualizado ×4)
+        else:
+            tot_f = pd.Series(dtype=float)
+        tot_f = tot_f.reindex(periodos_f)
+        med_f = ff.groupby("_c")[ind_f].median().reindex(periodos_f)
+        vis_f = ff[ff["rotulo"].isin(sel_f)] if sel_f else ff
+        tab_f = vis_f.pivot_table(index="rotulo", columns="_c", values=ind_f, aggfunc="first").reindex(columns=periodos_f)
+        ultf = [p for p in periodos_f[::-1] if p in tab_f.columns and tab_f[p].notna().any()]
+        if ultf:
+            tab_f = tab_f.sort_values(ultf[0], ascending=False)
+        if pct_f:
+            tab_f = tab_f.div(tot_f, axis=1)
+        extra_f = {}
+        if fmt_f == "mm":
+            if sel_f:
+                dem = tot_f - vis_f.groupby("_c")[ind_f].sum(min_count=1).reindex(periodos_f).fillna(0)
+                extra_f["Demais do grupo"] = dem / tot_f if pct_f else dem
+            extra_f["TOTAL DO GRUPO"] = tot_f / tot_f if pct_f else tot_f
+        elif len(tot_f.dropna()):
+            extra_f["GRUPO AGREGADO"] = tot_f
+        if not pct_f:
+            extra_f["Mediana do grupo"] = med_f
+        full_f = pd.concat([tab_f, pd.DataFrame(extra_f).T.reindex(columns=periodos_f)])
+        full_f.index.name = "Empresa"
+        if pct_f or fmt_f == "pct":
+            cfg_f = {p: st.column_config.NumberColumn(p, format="%.1f%%") for p in periodos_f}
+            vis_tab = full_f * 100
+        elif fmt_f == "x":
+            cfg_f = {p: st.column_config.NumberColumn(p, format="%.2fx") for p in periodos_f}
+            vis_tab = full_f
+        else:
+            cfg_f = {p: st.column_config.NumberColumn(p, format="%,.1f") for p in periodos_f}
+            vis_tab = full_f
+        tabela_clicavel(vis_tab, vis_tab.index, f"clk_fin_{ind_f}", column_config=cfg_f, width="stretch",
+                        height=min(650, 38 + 35 * len(vis_tab)))
+        if agg_f == "cresc":
+            st.caption(("Grupo agregado = Σ valor ÷ Σ valor do exercício anterior − 1, só com as instituições que têm "
+                        "os dois exercícios (amostra casada). Instituições por exercício: " if anual_f else
+                        "Grupo agregado = Σ valor ÷ Σ valor do mesmo período do ano anterior − 1, só com as "
+                        "instituições que têm os dois períodos (amostra casada). Instituições por período: ") +
+                       " · ".join(f"{p}: {n}" for p, n in n_cresc.items()) + ".")
+        if fmt_f != "mm" and isinstance(agg_f, tuple):
+            st.caption(f"Grupo agregado = Σ {agg_f[0]} ÷ Σ {agg_f[1]} das instituições com os dois dados.")
+        if fmt_f == "mm":
+            topf = tab_f.index[:10] if not sel_f else tab_f.index
+            plotf = tab_f.loc[topf].T if len(tab_f) else pd.DataFrame()
+            if not sel_f and len(tab_f) > 10:
+                plotf["Demais"] = tab_f.drop(index=topf).sum(min_count=1)
+            elif sel_f and "Demais do grupo" in extra_f:
+                plotf["Demais do grupo"] = extra_f["Demais do grupo"]
+            lf = plotf.reset_index(names=nome_per).melt(id_vars=nome_per, var_name="Empresa", value_name="v")
+            fig = px.bar(lf, x=nome_per, y="v", color="Empresa", labels={"v": "% do grupo" if pct_f else rot_f + " (R$ mm)"})
+            fig.update_layout(barmode="relative", height=460, legend_title_text="")
+            if pct_f:
+                fig.update_yaxes(tickformat=".0%")
+        elif agg_f == "cresc":
+            # crescimento acumulado, base 100 no primeiro exercício (mesma lógica da Visão do setor): uma linha por
+            # instituição (valor ÷ primeiro valor × 100) e o agregado do grupo encadeado em amostra casada
+            cn_ = CRESC_FIN[ind_f]
+            niv_f = ff.pivot_table(index="rotulo", columns="_c", values=cn_, aggfunc="first").reindex(columns=periodos_f)
+            idx_f = {}
+            for r in (tab_f.index if sel_f else niv_f.index):
+                if r not in niv_f.index:
+                    continue
+                v = niv_f.loc[r]
+                ini = v.first_valid_index()
+                if ini is None or v[ini] <= 0:
+                    continue
+                idx = 100 * v / v[ini]
+                neg = idx[idx <= 0].index
+                if len(neg):  # base negativa no meio da série: o índice deixa de ter leitura
+                    idx[idx.index >= neg[0]] = np.nan
+                idx_f[r] = idx
+            if periodos_f:
+                idx_f["Agregado do grupo"] = indice_acumulado(niv_f)
+            nomes_f = list(idx_f)
+            ult_pf = ultf[0] if ultf and ultf[0] in niv_f.columns else (periodos_f[-1] if periodos_f else None)
+            tam_f = niv_f[ult_pf].sort_values(ascending=False) if ult_pf else pd.Series(dtype=float)
+            padrao_f = [r for r in (tab_f.index if sel_f else tam_f.index[:12]) if r in idx_f]
+            padrao_f += [n for n in ("Agregado do grupo",) if n in idx_f]
+            chave_lf = f"fin_cres_linhas_{ind_f}_{grp}_" + str(abs(hash((tuple(sel_f), tuple(periodos_f)))))
+            sel_lf = st.multiselect("Linhas no gráfico", nomes_f, default=padrao_f, key=chave_lf,
+                                    help="Também dá para ocultar uma linha clicando no nome dela na legenda.")
+            fig = go.Figure()
+            for nome in sel_lf:
+                y = idx_f[nome]
+                fig.add_trace(go.Scatter(x=list(y.index), y=y.values, mode="lines+markers",
+                                         name=nome.split(" — ")[0] if " — " in nome else nome,
+                                         line=dict(width=4, dash="dash") if nome == "Agregado do grupo" else None))
+            fig.add_hline(y=100, line_dash="dot", line_color="gray")
+            fig.update_layout(height=460, legend_title_text="", yaxis_title="Base 100 = primeiro " + ("exercício" if anual_f else "período"),
+                              title=f"{ROT_NIVEL_FIN[cn_]}: crescimento acumulado (base 100)")
+        else:
+            fig = go.Figure()
+            for r in tab_f.index[:10]:
+                fig.add_trace(go.Scatter(x=periodos_f, y=tab_f.loc[r], mode="lines+markers", name=r.split(" — ")[0]))
+            if len(tot_f.dropna()):
+                fig.add_trace(go.Scatter(x=periodos_f, y=tot_f, mode="lines", name="Grupo agregado", line=dict(width=4, dash="dash")))
+            fig.add_trace(go.Scatter(x=periodos_f, y=med_f, mode="lines", name="Mediana", line=dict(dash="dot")))
+            fig.update_layout(height=460, legend_title_text="")
+            if fmt_f == "pct":
+                fig.update_yaxes(tickformat=".0%")
+        if not anual_f:
+            fig.update_xaxes(type="category", categoryorder="array", categoryarray=periodos_f)
+        st.plotly_chart(fig, width="stretch", key=f"fin_fig_{ind_f}")
+        if agg_f == "cresc":
+            st.caption("Uma linha por instituição: valor ÷ valor do primeiro período × 100; a linha é interrompida "
+                       "se o valor fica zero ou negativo. 'Agregado do grupo' encadeia a soma das instituições em "
+                       "amostra casada. A tabela acima mostra o crescimento de cada período contra o mesmo período "
+                       "do ano anterior.")
+        ex_f = full_f.reset_index()
+        tabs_fin[f"{len(tabs_fin) + 1}. {rot_f}"] = ex_f
+        c1, c2 = st.columns(2)
+        c1.download_button("⬇️ Tabela (CSV)", ex_f.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
+                           file_name=f"financeiro_{ind_f}.csv", mime="text/csv", key=f"fin_csv_{ind_f}")
+    bruto_f = ff.drop(columns=["_c", "rotulo", "nivel_pdd"] + [c for c in ff.columns if c.endswith("_ant")],
+                      errors="ignore")
+    st.download_button("⬇️ Base completa do grupo (XLSX: uma aba por indicador + base)",
+                       excel_bytes({**tabs_fin, "base": bruto_f}), file_name="financeiro_base.xlsx", key="fin_xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+def visao_setor(setor_f: pd.DataFrame, filtrado: pd.DataFrame, opcoes: list, padrao: list, disp_xy: tuple,
+                sufixo: str = ""):
+    """Visão do setor (não financeiras ou universo 'Todas'): um ou mais indicadores, série histórica, agregado do setor,
+    participação de cada empresa e dispersão. opcoes = indicadores oferecidos (chaves de METRICAS)."""
     if setor_f.empty:
         st.info("Nenhum dado para o filtro.")
     else:
         c1, c2 = st.columns([2, 1])
         rot_ind = lambda k: ROT[k] + {"mm": f" ({UN})", "pct": " (%)", "x": " (x)", "d": " (dias)"}[METRICAS[k][1]]
-        inds = multiselect_seguro(c1, "Indicadores", list(METRICAS), ["receita"], "set_inds", format_func=rot_ind,
+        inds = multiselect_seguro(c1, "Indicadores", opcoes, padrao, "set_inds" + sufixo, format_func=rot_ind,
                                   help="Escolha um ou mais: cada indicador aparece em sequência, com tabela, "
                                        "gráfico e download próprios.")
         modo = c2.radio("Mostrar", ["Valores", "% do setor"], horizontal=True, key="set_modo",
@@ -2238,7 +2557,7 @@ with aba_setor:
                         macro_aba = macro_mod()
                         macro_aba.comparar_base100(fig, d_set.groupby("_c")["dt_fim"].max().reindex(periodos),
                                                    3 if tipo == "trimestral" else 12,
-                                                   col in ("ativo_total", "patrimonio_liquido"),
+                                                   col in ("ativo_total", "patrimonio_liquido", "pl_ctrl"),
                                                    key=f"mac_cmp_set_{ind}_{tipo}")
                     fig.add_hline(y=100, line_dash="dot", line_color="gray")
                     fig.update_layout(height=480, legend_title_text="", yaxis_title="Base 100 = primeiro período",
@@ -2322,9 +2641,12 @@ with aba_setor:
                 ref = st.selectbox("Período", ref_opts, key="disp_per")
                 snap = filtrado[col_periodo(filtrado) == ref]
                 c1, c2, c3 = st.columns(3)
-                x = c1.selectbox("Eixo X", list(METRICAS), index=list(METRICAS).index("div_liq_ebitda_ifrs16"), format_func=lambda k: ROT[k])
-                y = c2.selectbox("Eixo Y", list(METRICAS), index=list(METRICAS).index("margem_ebitda"), format_func=lambda k: ROT[k])
-                tam = c3.selectbox("Tamanho do ponto", [None] + [k for k in METRICAS if METRICAS[k][1] == "mm"],
+                x = c1.selectbox("Eixo X", opcoes, index=opcoes.index(disp_xy[0]), format_func=lambda k: ROT[k],
+                                 key="disp_x" + sufixo)
+                y = c2.selectbox("Eixo Y", opcoes, index=opcoes.index(disp_xy[1]), format_func=lambda k: ROT[k],
+                                 key="disp_y" + sufixo)
+                tam = c3.selectbox("Tamanho do ponto", [None] + [k for k in opcoes if METRICAS[k][1] == "mm"],
+                                   key="disp_tam" + sufixo,
                                    format_func=lambda k: "—" if k is None else ROT[k])
                 if por_setor:
                     snap_s = setor_f[col_periodo(setor_f) == ref]
@@ -2363,6 +2685,18 @@ with aba_setor:
                         st.caption("Um ponto por setor, com os indicadores sobre os agregados do setor (ou mediana, quando "
                                    "não há agregado). Filtre na barra lateral para ver as empresas.")
 
+
+with aba_setor:
+    modo_set = seletor_universo("uni_setor")
+    if modo_set == "Bancos e seguradoras":
+        visao_financeiras(recorte_universo(setor_f, modo_set), recorte_universo(filtrado, modo_set))
+    elif modo_set == "Todas":
+        visao_setor(setor_f, filtrado, COMUNS, ["ll_ctrl"], ("p_vpa", "roe_ctrl"), "_todas")
+    else:
+        visao_setor(recorte_universo(setor_f, modo_set), recorte_universo(filtrado, modo_set), list(METRICAS),
+                    ["receita"], ("div_liq_ebitda_ifrs16", "margem_ebitda"))
+
+
 # -------- Empresa: séries históricas vs. mediana do segmento
 with aba_emp:
     grupo_e = (st.radio("Grupo de empresas", ["Não financeiras", "Bancos e seguradoras"], horizontal=True,
@@ -2371,15 +2705,16 @@ with aba_emp:
         ctx_f = empresa_financeira()
         if ctx_f:
             extras_financeira(*ctx_f)
-    elif filtrado.empty:
-        st.info("Nenhum dado para o filtro.")
+    elif filtrado_nf.empty:
+        st.info("Nenhuma empresa não financeira no filtro da barra lateral. Para bancos e seguradoras, escolha o "
+                "grupo acima.")
     else:
-        opts_emp = sorted(filtrado["rotulo"].unique())
+        opts_emp = sorted(filtrado_nf["rotulo"].unique())
         alvo_e = st.session_state.get("emp_sel")
-        if alvo_e and alvo_e not in opts_emp and alvo_e in set(df_t["rotulo"]):
+        if alvo_e and alvo_e not in opts_emp and alvo_e in set(df_t_nf["rotulo"]):
             opts_emp = sorted(set(opts_emp) | {alvo_e})      # empresa clicada fora do filtro da barra lateral
         emp = st.selectbox("Empresa", opts_emp, key="emp_sel")
-        fonte_e = filtrado if emp in set(filtrado["rotulo"]) else df_t
+        fonte_e = filtrado_nf if emp in set(filtrado_nf["rotulo"]) else df_t_nf
         d_emp = fonte_e[fonte_e["rotulo"] == emp].sort_values(eixo_x(tipo))
         seg = d_emp["segmento"].iloc[0]
         st.caption(f"{d_emp['setor'].iloc[0]} / {d_emp['subsetor'].iloc[0]} / **{seg}** · base {d_emp['fonte'].iloc[-1]}")
@@ -2823,28 +3158,50 @@ with aba_emp:
         st.divider()
         _mm.secao_modelo(_tk_e if EUA else _tk_e[:4], emp)
 
+def dic_universo(modo: str) -> dict:
+    """{chave: (rótulo, formato)} dos indicadores do universo: Todas = comuns; Bancos e seguradoras = FIN + múltiplos
+    de mercado que valem para instituição financeira; Não financeiras = METRICAS."""
+    if modo == "Todas":
+        return {k: (ROT[k], METRICAS[k][1]) for k in COMUNS}
+    if modo == "Bancos e seguradoras":
+        d = {k: (v[0], v[1]) for k, v in FIN.items()}
+        for k in ("p_vpa", "dividend_yield"):
+            d[k] = (ROT[k], METRICAS[k][1])
+        return d
+    return {k: (ROT[k], METRICAS[k][1]) for k in METRICAS}
+
+
+
 # -------- Filtro por indicador (screener): fundamentos do último LTM + mercado na última cotação
 MERCADO_SCR = ["valor_mercado", "ev_com_arrend", "ev_sem_arrend", "p_vpa", "p_l", "ev_ebitda_ifrs16",
                "ev_ebitda_pre_ifrs16", "ev_receita_com_arrend", "ev_receita_sem_arrend", "dividend_yield"]
 EXTRA_SCR = {"cresc_receita_12m": ("Crescimento da receita 12m (a/a)", "pct"),
              "cresc_ebitda_12m": ("Crescimento do EBITDA 12m (a/a)", "pct"),
-             "cresc_lucro_12m": ("Crescimento do lucro 12m (a/a)", "pct")}
+             "cresc_lucro_12m": ("Crescimento do lucro 12m (a/a)", "pct"),
+             "cresc_ll_ctrl_12m": ("Crescimento do lucro dos controladores 12m (a/a)", "pct")}
+_CRESC_SCR = (("receita", "cresc_receita_12m"), ("ebitda", "cresc_ebitda_12m"), ("lucro_liquido", "cresc_lucro_12m"),
+              ("ll_ctrl", "cresc_ll_ctrl_12m"))
 
 
-def snapshot_atual(cnpjs) -> pd.DataFrame:
+def snapshot_atual(fonte_b: pd.DataFrame, cnpjs) -> pd.DataFrame:
     """Uma linha por empresa: fundamentos do LTM mais recente (ou do último anual, se não houver LTM) e
-    múltiplos de mercado na última cotação disponível (com PL, dívida e lucro do último documento divulgado)."""
-    b = base[base["cnpj"].isin(cnpjs)]
+    múltiplos de mercado na última cotação disponível (com PL, dívida e lucro do último documento divulgado).
+    fonte_b: base principal ou a de bancos e seguradoras (todas as periodicidades)."""
+    b = fonte_b[fonte_b["cnpj"].isin(cnpjs)]
     ltm = b[b["tipo"] == "ltm"]
     anu = b[(b["tipo"] == "anual") & ~b["cnpj"].isin(ltm["cnpj"])]
     fonte = pd.concat([ltm, anu])
     ult = fonte.sort_values("dt_fim").groupby("cnpj").tail(1).copy()
     # crescimento contra o mesmo período 1 ano antes
+    cres = [(c, k) for c, k in _CRESC_SCR if c in fonte.columns]
     ref = ult[["cnpj", "dt_fim"]].assign(dt_ant=lambda x: x["dt_fim"] - pd.DateOffset(years=1))
-    j = ref.merge(fonte[["cnpj", "dt_fim", "receita", "ebitda", "lucro_liquido"]], on="cnpj", suffixes=("", "_a"))
+    j = ref.merge(fonte[["cnpj", "dt_fim"] + [c for c, _ in cres]], on="cnpj", suffixes=("", "_a"))
     j = j[(j["dt_fim_a"] - j["dt_ant"]).abs() <= pd.Timedelta(days=20)].drop_duplicates("cnpj")
     j = j.set_index("cnpj")
-    for c, k in (("receita", "cresc_receita_12m"), ("ebitda", "cresc_ebitda_12m"), ("lucro_liquido", "cresc_lucro_12m")):
+    for c, k in _CRESC_SCR:
+        if c not in ult.columns:
+            ult[k] = np.nan
+            continue
         ant = ult["cnpj"].map(j[c]) if len(j) else np.nan
         ult[k] = np.where(pd.notna(ant) & (ant > 0), ult[c] / ant - 1, np.nan)
     ult = ult.rename(columns={"periodo": "periodo_fundamentos"})
@@ -2867,17 +3224,35 @@ with aba_scr:
     st.caption("Uma linha por empresa. Fundamentos: últimos 12 meses (LTM) mais recentes. Indicadores de mercado: "
                "última cotação disponível, com PL, dívida e lucro do último documento divulgado até essa data. "
                "Respeita os filtros de setor, subsetor, segmento e empresas da barra lateral.")
-    snap = snapshot_atual(set(f3["cnpj"]) if sel_emp == [] else set(f3[f3["rotulo"].isin(sel_emp)]["cnpj"]))
-    rot_scr = {**{k: ROT[k] for k in METRICAS}, **{k: v[0] for k, v in EXTRA_SCR.items()}}
-    fmt_scr = {**{k: METRICAS[k][1] for k in METRICAS}, **{k: v[1] for k, v in EXTRA_SCR.items()}}
-    opcoes_scr = [k for k in list(METRICAS) + list(EXTRA_SCR) if k in snap.columns and snap[k].notna().any()]
+    modo_scr = seletor_universo("uni_scr")
+    f3_u = recorte_universo(f3, modo_scr)
+    cn_scr = set(f3_u["cnpj"]) if sel_emp == [] else set(f3_u[f3_u["rotulo"].isin(sel_emp)]["cnpj"])
+    partes_scr = []
+    if modo_scr != "Bancos e seguradoras":
+        partes_scr.append(snapshot_atual(base, cn_scr))
+    if modo_scr != "Não financeiras" and TEM_FIN:
+        partes_scr.append(snapshot_atual(fin_lin, cn_scr))
+    snap = pd.concat(partes_scr, ignore_index=True) if partes_scr else pd.DataFrame()
+    dic_scr = dic_universo(modo_scr)
+    if modo_scr != "Bancos e seguradoras":     # crescimento 12m: no 'Todas', só o do lucro dos controladores
+        extras = ["cresc_ll_ctrl_12m"] if modo_scr == "Todas" else list(EXTRA_SCR)
+    else:
+        extras = ["cresc_ll_ctrl_12m"]
+    dic_scr.update({k: EXTRA_SCR[k] for k in extras})
+    if snap.empty:
+        snap = pd.DataFrame(columns=["cnpj", "rotulo", "segmento", "periodo_fundamentos", "data_cotacao",
+                                     "data_ultimo_negocio", "alerta"] + list(dic_scr))
+    rot_scr = {k: v[0] for k, v in dic_scr.items()}
+    fmt_scr = {k: v[1] for k, v in dic_scr.items()}
+    opcoes_scr = [k for k in dic_scr if k in snap.columns and snap[k].notna().any()]
+    padrao_scr = {"Todas": ("p_l", "p_vpa", "roe_ctrl", "dividend_yield"),
+                  "Bancos e seguradoras": ("p_l", "p_vpa", "roe", "dividend_yield")}.get(
+        modo_scr, ("p_l", "p_vpa", "div_liq_ebitda_ifrs16", "roe_pl_final"))
     c1, c2 = st.columns([3, 2])
-    sel_scr = c1.multiselect("Indicadores para filtrar", opcoes_scr,
-                             default=[k for k in ("p_l", "p_vpa", "div_liq_ebitda_ifrs16", "roe_pl_final") if k in opcoes_scr],
-                             format_func=lambda k: rot_scr[k] + (" (%)" if fmt_scr[k] == "pct" else
-                                                                 f" ({UN})" if fmt_scr[k] == "mm" else
-                                                                 " (dias)" if fmt_scr[k] == "d" else " (x)"),
-                             key="scr_ind")
+    sel_scr = multiselect_seguro(c1, "Indicadores para filtrar", opcoes_scr, list(padrao_scr), "scr_ind_" + modo_scr,
+                                 format_func=lambda k: rot_scr[k] + (" (%)" if fmt_scr[k] == "pct" else
+                                                                     f" ({UN})" if fmt_scr[k] == "mm" else
+                                                                     " (dias)" if fmt_scr[k] == "d" else " (x)"))
     sem_velha = c2.checkbox("Excluir cotações antigas (último negócio há mais de 30 dias)", value=True, key="scr_velha")
     sem_alerta = c2.checkbox("Excluir empresas com alerta de qualidade no último LTM", value=False, key="scr_alerta")
     res = snap.copy()
@@ -2905,8 +3280,12 @@ with aba_scr:
                 ok &= v <= hi
             res = res[ok]
     st.markdown(f"**{len(res)} empresas** atendem aos critérios (de {len(snap)} no recorte).")
-    base_cols = ["p_l", "p_vpa", "ev_ebitda_ifrs16", "dividend_yield", "roe_pl_final", "margem_ebitda",
-                 "div_liq_ebitda_ifrs16", "cresc_receita_12m", "valor_mercado"]
+    base_cols = {"Todas": ["p_l", "p_vpa", "dividend_yield", "roe_ctrl", "payout_ll", "cresc_ll_ctrl_12m", "valor_mercado"],
+                 "Bancos e seguradoras": ["p_l", "p_vpa", "dividend_yield", "roe", "indice_eficiencia",
+                                          "custo_credito", "cresc_ll_ctrl_12m", "valor_mercado"]}.get(
+        modo_scr, ["p_l", "p_vpa", "ev_ebitda_ifrs16", "dividend_yield", "roe_pl_final", "margem_ebitda",
+                   "div_liq_ebitda_ifrs16", "cresc_receita_12m", "valor_mercado"])
+    base_cols = [c for c in base_cols if c in fmt_scr]
     mostrar = list(dict.fromkeys(sel_scr + [c for c in base_cols if c in res.columns]))
     tab_r = res[["rotulo", "segmento", "periodo_fundamentos", "data_cotacao"] + mostrar].copy()
     tab_r["data_cotacao"] = pd.to_datetime(tab_r["data_cotacao"]).dt.date
@@ -2936,30 +3315,40 @@ with aba_scr:
 
 # -------- Ranking
 with aba_rank:
-    if filtrado.empty:
+    modo_rk = seletor_universo("uni_rank")
+    d_rk = recorte_universo(filtrado, modo_rk)
+    if d_rk.empty:
         st.info("Nenhum dado para o filtro.")
     else:
+        mets_rk = {k: v for k, v in dic_universo(modo_rk).items() if k in d_rk.columns and d_rk[k].notna().any()}
+        padrao_rk = {"Todas": "roe_ctrl", "Bancos e seguradoras": "roe"}.get(modo_rk, "margem_ebitda")
+        lista_rk = list(mets_rk)
         c1, c2, c3 = st.columns(3)
-        met = c1.selectbox("Métrica", list(METRICAS), index=list(METRICAS).index("margem_ebitda"), format_func=lambda k: ROT[k])
+        met = c1.selectbox("Métrica", lista_rk, index=lista_rk.index(padrao_rk) if padrao_rk in lista_rk else 0,
+                           format_func=lambda k: mets_rk[k][0], key="rk_met_" + modo_rk)
         if tipo == "anual":
-            per = c2.selectbox("Exercício", sorted(filtrado["exercicio"].dropna().astype(int).unique(), reverse=True), key="rk_ano")
-            d = filtrado[filtrado["exercicio"] == per]
+            per = c2.selectbox("Exercício", sorted(d_rk["exercicio"].dropna().astype(int).unique(), reverse=True), key="rk_ano")
+            d = d_rk[d_rk["exercicio"] == per]
         else:
-            rot_rk = col_periodo(filtrado)
+            rot_rk = col_periodo(d_rk)
             per = c2.selectbox("Período", sorted(rot_rk.unique(),
-                               key=lambda p: filtrado.loc[rot_rk == p, "dt_fim"].max(), reverse=True), key="rk_per")
-            d = filtrado[rot_rk == per]
+                               key=lambda p: d_rk.loc[rot_rk == p, "dt_fim"].max(), reverse=True), key="rk_per")
+            d = d_rk[rot_rk == per]
         n = c3.slider("Quantas empresas", 5, 50, 20)
         ordem = st.radio("Ordem", ["Maiores", "Menores"], horizontal=True)
         d = d.dropna(subset=[met]).sort_values(met, ascending=(ordem == "Menores")).head(n)
-        fig = px.bar(d, x=met, y="rotulo", orientation="h", color="segmento", labels={met: ROT[met], "rotulo": ""})
+        fig = px.bar(d, x=met, y="rotulo", orientation="h", color="segmento",
+                     labels={met: mets_rk[met][0], "rotulo": ""})
         fig.update_layout(height=max(350, 28 * len(d)), yaxis=dict(autorange="reversed"), legend_title_text="Segmento")
-        if METRICAS[met][1] == "pct":
+        if mets_rk[met][1] == "pct":
             fig.update_xaxes(tickformat=".0%")
         ev_rk = st.plotly_chart(fig, width="stretch", on_select="rerun", selection_mode="points", key=chave_clicavel("clk_rank"))
         pts = list(getattr(getattr(ev_rk, "selection", None), "points", []) or [])
         if pts:
             ir_para_empresa(pts[0].get("y"), "clk_rank")
+        if modo_rk == "Todas":
+            st.caption("Universo 'Todas': não financeiras e bancos/seguradoras juntos, só com indicadores de mesma "
+                       "definição nos dois planos de contas (ver Manual do usuário).")
 
 # -------- Altas e baixas (variação do valor de mercado)
 JANELAS = {"Diária": ("D", 1), "Semanal": ("D", 7), "Mensal": ("M", 1), "Trimestral": ("M", 3),
@@ -3368,249 +3757,6 @@ else:
                        "ITR até 45 dias após o fim do trimestre; DFP até 3 meses após o fim do exercício.")
 
 
-# -------- Financeiro: bancos e seguradoras (plano de contas próprio, base separada)
-if not EUA:          # sem dados equivalentes nos EUA
-    with aba_fin:
-        if fin.empty:
-            st.info("Base de bancos e seguradoras ainda não gerada (financeiras.csv.gz). Rode o workflow no modo universo.")
-        else:
-            st.caption("Base separada: bancos e seguradoras usam plano de contas próprio e não entram nas medianas das "
-                       "demais abas. Fonte: CVM (DFP no anual; ITR no LTM e no trimestral, conforme a periodicidade da "
-                       "barra lateral). Métricas são definições próprias; conferir com os releases.")
-            c1, c2, c3 = st.columns([1.2, 1.2, 1])
-            grupos_f = {"Bancos e financeiras": ~fin["segmento"].str.contains("Segurad|Ressegurad", regex=True),
-                        "Seguradoras e resseguradoras": fin["segmento"].str.contains("Segurad|Ressegurad", regex=True)}
-            grp = c1.radio("Grupo", list(grupos_f), horizontal=True)
-            ff = fin[grupos_f[grp]]
-            anual_f = tipo == "anual" or fin_per.empty or not (fin_per["tipo"] == tipo).any()
-            if not anual_f:
-                # LTM / trimestral (ITR), na periodicidade da barra lateral: fluxos LTM (4 trimestres somados) ou do
-                # trimestre e saldos do último trimestre; mercado no ponto no tempo (fim do trimestre)
-                cn_g = set(ff["cnpj"].astype(str).str.zfill(14))
-                ff = fin_per[(fin_per["tipo"] == tipo)
-                             & fin_per["cnpj"].astype(str).str.zfill(14).isin(cn_g)].dropna(subset=["dt_fim"]).copy()
-                ff["cnpj"] = ff["cnpj"].astype(str).str.zfill(14)
-                ff = ff.sort_values("dt_fim").drop_duplicates(["cnpj", "dt_fim"], keep="last")
-                ff = ff.drop(columns=[c for c in ("valor_mercado", "p_l") if c in ff.columns])
-                if not mult.empty:
-                    mq = mult[mult["tipo"] == "trimestral"][["cnpj", "data", "valor_mercado", "p_l"]].drop_duplicates(
-                        ["cnpj", "data"])
-                    ff = ff.merge(mq, left_on=["cnpj", "dt_fim"], right_on=["cnpj", "data"], how="left").drop(
-                        columns="data")
-                else:
-                    ff["valor_mercado"], ff["p_l"] = np.nan, np.nan
-                # P/L do grupo = Σ valor de mercado ÷ Σ lucro dos 12 meses implícito no P/L de cada instituição
-                ff["lucro_12m_pl"] = ff["valor_mercado"] / ff["p_l"].where(ff["p_l"] != 0)
-                st.caption("Periodicidade da barra lateral: " + (
-                    "LTM = fluxos dos últimos 4 trimestres somados; saldos (PL, ativo, carteira) do último trimestre."
-                    if tipo == "ltm" else
-                    "trimestral = fluxo do trimestre (diferença dos acumulados do ITR); ROE, ROA e custo do crédito "
-                    "anualizados ×4.") + " Valor de mercado e P/L na data de fim do trimestre (P/L com lucro 12m).")
-            elif tipo != "anual":
-                st.info("Sem ITRs de bancos e seguradoras na base: mostrando a série anual (DFP).")
-            opcoes = [k for k in FIN if ff[k].notna().any()] if len(ff) else list(FIN)
-            rot_ind_f = lambda k: FIN[k][0] + {"mm": " (R$ mm)", "pct": " (%)", "x": " (x)"}[FIN[k][1]]
-            inds_f = multiselect_seguro(c2, "Indicadores", opcoes, opcoes[:1], "fin_inds", format_func=rot_ind_f,
-                                        help="Escolha um ou mais: cada indicador aparece em sequência, com tabela, "
-                                             "gráfico e download próprios.")
-            modo_f = c3.radio("Mostrar", ["Valores", "% do grupo"], horizontal=True, key="fin_modo",
-                              disabled=not any(FIN[k][1] == "mm" for k in inds_f))
-            if anual_f:
-                anos_f = sorted(ff["exercicio"].dropna().astype(int).unique())
-                if anos_f:
-                    fa0, fa1 = st.select_slider("Exercícios", options=anos_f, value=(anos_f[0], anos_f[-1]), key="fin_anos")
-                    ff = ff[ff["exercicio"].between(fa0, fa1)]
-            else:
-                datas_f = sorted(ff["dt_fim"].unique())
-                if datas_f:
-                    rot_df = [pd.Timestamp(x).strftime("%m/%Y") for x in datas_f]
-                    fi0, fi1 = st.select_slider("Período (data de fechamento)", options=list(range(len(datas_f))),
-                                                value=(max(0, len(datas_f) - 12), len(datas_f) - 1),
-                                                format_func=lambda i: rot_df[i], key=f"fin_periodo_{tipo}")
-                    ff = ff[ff["dt_fim"].between(datas_f[fi0], datas_f[fi1])]
-            sel_f = st.multiselect("Empresas (vazio = todas do grupo)", sorted(ff["rotulo"].unique()), key="fin_emp")
-            if anual_f:
-                periodos_f = [str(a) for a in sorted(ff["exercicio"].dropna().astype(int).unique())]
-                ff = ff.assign(_c=ff["exercicio"].astype(int).astype(str))
-            else:
-                periodos_f = [pd.Timestamp(x).strftime("%m/%Y") for x in sorted(ff["dt_fim"].unique())]
-                ff = ff.assign(_c=ff["dt_fim"].dt.strftime("%m/%Y"))
-            nome_per = "Exercício" if anual_f else "Período"
-            if not inds_f:
-                st.info("Escolha ao menos um indicador.")
-            tabs_fin = {}
-            for ind_f in inds_f:
-                if len(inds_f) > 1:
-                    st.divider()
-                    st.subheader(rot_ind_f(ind_f))
-                rot_f, fmt_f, agg_f = FIN[ind_f]
-                if not anual_f and ind_f == "p_l":
-                    agg_f = ("valor_mercado", "lucro_12m_pl")
-                pct_f = modo_f == "% do grupo" and fmt_f == "mm"
-                if agg_f == "cresc":
-                    # crescimento do grupo: Σ atual ÷ Σ anterior − 1, só com instituições que têm os dois exercícios
-                    cn_ = CRESC_FIN[ind_f]
-                    ok = ff[(ff[cn_ + "_ant"] > 0) & ff[cn_].notna()]
-                    g_ = ok.groupby("_c")[[cn_, cn_ + "_ant"]].sum()
-                    tot_f = g_[cn_] / g_[cn_ + "_ant"] - 1
-                    n_cresc = ok.groupby("_c")["cnpj"].nunique().reindex(periodos_f).fillna(0).astype(int)
-                elif agg_f == "soma":
-                    tot_f = ff.groupby("_c")[ind_f].sum(min_count=1)
-                elif isinstance(agg_f, tuple):
-                    n_, d_ = agg_f
-                    ok = ff.dropna(subset=[n_, d_])
-                    g_ = ok.groupby("_c")[[n_, d_]].sum()
-                    tot_f = g_[n_].abs() / g_[d_].where(g_[d_] != 0) if ind_f == "custo_credito" else g_[n_] / g_[d_].where(g_[d_] != 0)
-                    if not anual_f and tipo == "trimestral" and ind_f in ("roe", "roa", "custo_credito"):
-                        tot_f = tot_f * 4  # mesmo critério da série por instituição (anualizado ×4)
-                else:
-                    tot_f = pd.Series(dtype=float)
-                tot_f = tot_f.reindex(periodos_f)
-                med_f = ff.groupby("_c")[ind_f].median().reindex(periodos_f)
-                vis_f = ff[ff["rotulo"].isin(sel_f)] if sel_f else ff
-                tab_f = vis_f.pivot_table(index="rotulo", columns="_c", values=ind_f, aggfunc="first").reindex(columns=periodos_f)
-                ultf = [p for p in periodos_f[::-1] if p in tab_f.columns and tab_f[p].notna().any()]
-                if ultf:
-                    tab_f = tab_f.sort_values(ultf[0], ascending=False)
-                if pct_f:
-                    tab_f = tab_f.div(tot_f, axis=1)
-                extra_f = {}
-                if fmt_f == "mm":
-                    if sel_f:
-                        dem = tot_f - vis_f.groupby("_c")[ind_f].sum(min_count=1).reindex(periodos_f).fillna(0)
-                        extra_f["Demais do grupo"] = dem / tot_f if pct_f else dem
-                    extra_f["TOTAL DO GRUPO"] = tot_f / tot_f if pct_f else tot_f
-                elif len(tot_f.dropna()):
-                    extra_f["GRUPO AGREGADO"] = tot_f
-                if not pct_f:
-                    extra_f["Mediana do grupo"] = med_f
-                full_f = pd.concat([tab_f, pd.DataFrame(extra_f).T.reindex(columns=periodos_f)])
-                full_f.index.name = "Empresa"
-                if pct_f or fmt_f == "pct":
-                    cfg_f = {p: st.column_config.NumberColumn(p, format="%.1f%%") for p in periodos_f}
-                    vis_tab = full_f * 100
-                elif fmt_f == "x":
-                    cfg_f = {p: st.column_config.NumberColumn(p, format="%.2fx") for p in periodos_f}
-                    vis_tab = full_f
-                else:
-                    cfg_f = {p: st.column_config.NumberColumn(p, format="%,.1f") for p in periodos_f}
-                    vis_tab = full_f
-                tabela_clicavel(vis_tab, vis_tab.index, f"clk_fin_{ind_f}", column_config=cfg_f, width="stretch",
-                                height=min(650, 38 + 35 * len(vis_tab)))
-                if agg_f == "cresc":
-                    st.caption(("Grupo agregado = Σ valor ÷ Σ valor do exercício anterior − 1, só com as instituições que têm "
-                                "os dois exercícios (amostra casada). Instituições por exercício: " if anual_f else
-                                "Grupo agregado = Σ valor ÷ Σ valor do mesmo período do ano anterior − 1, só com as "
-                                "instituições que têm os dois períodos (amostra casada). Instituições por período: ") +
-                               " · ".join(f"{p}: {n}" for p, n in n_cresc.items()) + ".")
-                if fmt_f != "mm" and isinstance(agg_f, tuple):
-                    st.caption(f"Grupo agregado = Σ {agg_f[0]} ÷ Σ {agg_f[1]} das instituições com os dois dados.")
-                notas_fin = {
-                    "lucro_antes_ir": "Linha da DRE 'Resultado antes dos tributos sobre o lucro' (IFRS) ou 'Resultado "
-                                      "antes da tributação/participações' (COSIF), consolidado (inclui não controladores). "
-                                      "No COSIF vem antes da participação nos lucros (PLR); no IFRS a PLR já está nas despesas.",
-                    "indice_eficiencia": "Definição própria: |pessoal + administrativas| ÷ (margem financeira antes da PDD + "
-                                         "serviços fora da intermediação). Difere do índice divulgado por cada banco; use para "
-                                         "comparar tendência, não nível. Vazio quando o banco não abre a PDD na DRE.",
-                    "carteira_credito": "Aproximação pelas contas de operações de crédito / empréstimos a clientes do balanço; "
-                                        "pode diferir da carteira ampliada divulgada.",
-                    "despesa_pdd": "Vazio quando a PDD não aparece separada na DRE (ex.: Santander).",
-                    "custo_credito": "PDD do período ÷ carteira de crédito bruta no fim do período (aproximação).",
-                    "carteira_credito_bruta": "Operações de crédito do balanço, com a provisão somada de volta quando vem "
-                                              "dentro da conta (COSIF). Sob IFRS a conta já é bruta.",
-                    "provisao_carteira": "Saldo redutor de PDD / perdas esperadas ligado à carteira. Sob IFRS pode incluir "
-                                         "perdas esperadas de TVM ao custo amortizado.",
-                    "tvm": "Títulos e valores mobiliários e derivativos, somando todas as categorias (custo amortizado, "
-                           "VJORA e VJR).",
-                    "demais_ativos": "Resíduo: ativo total − carteira líquida − TVM (caixa, aplicações interfinanceiras, "
-                                     "compulsórios, tributos, investimentos etc.).",
-                    "cresc_pl_controladores": "PL dos controladores (PL total − não controladores), mesmo critério do ROE.",
-                    "cresc_carteira_credito": "Carteira aproximada pelo balanço: quebras de captura (conta que muda de nome "
-                                              "ou exercício sem dado) aparecem como saltos ou lacunas; confira os níveis em "
-                                              "'Carteira de crédito'.",
-                    "cresc_pdd": "Despesa de PDD do exercício contra a do anterior, em módulo. Exercícios com reversão "
-                                 "líquida (PDD positiva na DRE) e bancos que não abrem a PDD na DRE ficam vazios.",
-                }
-                if ind_f in notas_fin:
-                    st.caption("ℹ️ " + notas_fin[ind_f])
-                if fmt_f == "mm":
-                    topf = tab_f.index[:10] if not sel_f else tab_f.index
-                    plotf = tab_f.loc[topf].T if len(tab_f) else pd.DataFrame()
-                    if not sel_f and len(tab_f) > 10:
-                        plotf["Demais"] = tab_f.drop(index=topf).sum(min_count=1)
-                    elif sel_f and "Demais do grupo" in extra_f:
-                        plotf["Demais do grupo"] = extra_f["Demais do grupo"]
-                    lf = plotf.reset_index(names=nome_per).melt(id_vars=nome_per, var_name="Empresa", value_name="v")
-                    fig = px.bar(lf, x=nome_per, y="v", color="Empresa", labels={"v": "% do grupo" if pct_f else rot_f + " (R$ mm)"})
-                    fig.update_layout(barmode="relative", height=460, legend_title_text="")
-                    if pct_f:
-                        fig.update_yaxes(tickformat=".0%")
-                elif agg_f == "cresc":
-                    # crescimento acumulado, base 100 no primeiro exercício (mesma lógica da Visão do setor): uma linha por
-                    # instituição (valor ÷ primeiro valor × 100) e o agregado do grupo encadeado em amostra casada
-                    cn_ = CRESC_FIN[ind_f]
-                    niv_f = ff.pivot_table(index="rotulo", columns="_c", values=cn_, aggfunc="first").reindex(columns=periodos_f)
-                    idx_f = {}
-                    for r in (tab_f.index if sel_f else niv_f.index):
-                        if r not in niv_f.index:
-                            continue
-                        v = niv_f.loc[r]
-                        ini = v.first_valid_index()
-                        if ini is None or v[ini] <= 0:
-                            continue
-                        idx = 100 * v / v[ini]
-                        neg = idx[idx <= 0].index
-                        if len(neg):  # base negativa no meio da série: o índice deixa de ter leitura
-                            idx[idx.index >= neg[0]] = np.nan
-                        idx_f[r] = idx
-                    if periodos_f:
-                        idx_f["Agregado do grupo"] = indice_acumulado(niv_f)
-                    nomes_f = list(idx_f)
-                    ult_pf = ultf[0] if ultf and ultf[0] in niv_f.columns else (periodos_f[-1] if periodos_f else None)
-                    tam_f = niv_f[ult_pf].sort_values(ascending=False) if ult_pf else pd.Series(dtype=float)
-                    padrao_f = [r for r in (tab_f.index if sel_f else tam_f.index[:12]) if r in idx_f]
-                    padrao_f += [n for n in ("Agregado do grupo",) if n in idx_f]
-                    chave_lf = f"fin_cres_linhas_{ind_f}_{grp}_" + str(abs(hash((tuple(sel_f), tuple(periodos_f)))))
-                    sel_lf = st.multiselect("Linhas no gráfico", nomes_f, default=padrao_f, key=chave_lf,
-                                            help="Também dá para ocultar uma linha clicando no nome dela na legenda.")
-                    fig = go.Figure()
-                    for nome in sel_lf:
-                        y = idx_f[nome]
-                        fig.add_trace(go.Scatter(x=list(y.index), y=y.values, mode="lines+markers",
-                                                 name=nome.split(" — ")[0] if " — " in nome else nome,
-                                                 line=dict(width=4, dash="dash") if nome == "Agregado do grupo" else None))
-                    fig.add_hline(y=100, line_dash="dot", line_color="gray")
-                    fig.update_layout(height=460, legend_title_text="", yaxis_title="Base 100 = primeiro " + ("exercício" if anual_f else "período"),
-                                      title=f"{ROT_NIVEL_FIN[cn_]}: crescimento acumulado (base 100)")
-                else:
-                    fig = go.Figure()
-                    for r in tab_f.index[:10]:
-                        fig.add_trace(go.Scatter(x=periodos_f, y=tab_f.loc[r], mode="lines+markers", name=r.split(" — ")[0]))
-                    if len(tot_f.dropna()):
-                        fig.add_trace(go.Scatter(x=periodos_f, y=tot_f, mode="lines", name="Grupo agregado", line=dict(width=4, dash="dash")))
-                    fig.add_trace(go.Scatter(x=periodos_f, y=med_f, mode="lines", name="Mediana", line=dict(dash="dot")))
-                    fig.update_layout(height=460, legend_title_text="")
-                    if fmt_f == "pct":
-                        fig.update_yaxes(tickformat=".0%")
-                if not anual_f:
-                    fig.update_xaxes(type="category", categoryorder="array", categoryarray=periodos_f)
-                st.plotly_chart(fig, width="stretch", key=f"fin_fig_{ind_f}")
-                if agg_f == "cresc":
-                    st.caption("Uma linha por instituição: valor ÷ valor do primeiro período × 100; a linha é interrompida "
-                               "se o valor fica zero ou negativo. 'Agregado do grupo' encadeia a soma das instituições em "
-                               "amostra casada. A tabela acima mostra o crescimento de cada período contra o mesmo período "
-                               "do ano anterior.")
-                ex_f = full_f.reset_index()
-                tabs_fin[f"{len(tabs_fin) + 1}. {rot_f}"] = ex_f
-                c1, c2 = st.columns(2)
-                c1.download_button("⬇️ Tabela (CSV)", ex_f.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
-                                   file_name=f"financeiro_{ind_f}.csv", mime="text/csv", key=f"fin_csv_{ind_f}")
-            bruto_f = ff.drop(columns=["_c", "rotulo", "nivel_pdd"] + [c for c in ff.columns if c.endswith("_ant")],
-                              errors="ignore")
-            st.download_button("⬇️ Base completa do grupo (XLSX: uma aba por indicador + base)",
-                               excel_bytes({**tabs_fin, "base": bruto_f}), file_name="financeiro_base.xlsx", key="fin_xlsx",
-                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-
 # -------- Juros: estrutura a termo (ANBIMA)
 if not EUA:          # sem dados equivalentes nos EUA
     with aba_jur:
@@ -3703,15 +3849,18 @@ if not EUA:          # sem dados equivalentes nos EUA
 
 # -------- Dados e download
 with aba_dados:
-    cols_out = [c for c in IDENT if c in filtrado.columns] + sel_met + ["notas"]
+    if TEM_FIN:
+        st.caption("Base das empresas não financeiras. Bancos e seguradoras têm plano de contas próprio: baixe a base "
+                   "deles na aba Visão do setor, universo 'Bancos e seguradoras'.")
+    cols_out = [c for c in IDENT if c in filtrado_nf.columns] + sel_met + ["notas"]
     todas = st.checkbox("Incluir todas as métricas no download (não só as selecionadas)")
     if todas:
-        cols_out = [c for c in IDENT if c in filtrado.columns] + list(METRICAS) + ["notas"]
-    if "fonte_construcao" in filtrado.columns and filtrado["fonte_construcao"].fillna("").ne("").any():
+        cols_out = [c for c in IDENT if c in filtrado_nf.columns] + list(METRICAS) + ["notas"]
+    if "fonte_construcao" in filtrado_nf.columns and filtrado_nf["fonte_construcao"].fillna("").ne("").any():
         cols_out.append("fonte_construcao")
-    if "fonte_ajuste_eletrico" in filtrado.columns and filtrado["fonte_ajuste_eletrico"].fillna("").ne("").any():
+    if "fonte_ajuste_eletrico" in filtrado_nf.columns and filtrado_nf["fonte_ajuste_eletrico"].fillna("").ne("").any():
         cols_out.append("fonte_ajuste_eletrico")
-    saida = filtrado[cols_out].sort_values(["empresa", "dt_fim"])
+    saida = filtrado_nf[cols_out].sort_values(["empresa", "dt_fim"])
     mets_vis = [c for c in cols_out if c in METRICAS]
     # base americana: ~10x a brasileira; tabela na tela limitada e arquivos gerados só sob pedido (cada interação
     # do app roda todas as abas, e montar CSV/XLSX de 100 mil+ linhas a cada clique estoura a memória do Streamlit)
@@ -3738,7 +3887,8 @@ with aba_dados:
                                        "descrição": ["SEC EDGAR (XBRL companyfacts, 10-K/10-Q) + classificação SEC/SIC"
                                                      if EUA else "CVM Dados Abertos (DFP/ITR) + classificação setorial B3",
                                                      str(meta.get("gerado_em", "")) if meta is not None else "",
-                                                     "Ver aba Metodologia do app / README do repositório"]})
+                                                     ("Ver aba Metodologia do app" if EUA else "Ver aba Manual do usuário do app")
+                                                     + " / README do repositório"]})
         c2.download_button("⬇️ Baixar XLSX", excel_bytes(abas), file_name=f"universo_{tipo}.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
@@ -3753,17 +3903,111 @@ with aba_cob:
                 c = c[c[col].isin(sel)]
         st.dataframe(c, hide_index=True, width="stretch", height=520)
         st.caption("Inclui empresas sem dados, emissores estrangeiros, SPACs, bancos e seguradoras, com o motivo."
-                   if EUA else "Inclui empresas sem dados e os bancos e seguradoras (fora da v1), com o motivo.")
+                   if EUA else "Inclui empresas sem dados, com o motivo. Bancos e seguradoras aparecem com o motivo 'fora da v1' gravado pelo "
+                   "coletor: estão na base própria e entram no app (Visão do setor, Ranking, Filtro e Empresa).")
 
-# -------- Metodologia
+# -------- Manual do usuário (Brasil) / Metodologia (EUA)
+def _notas_fin_md() -> str:
+    rot = {k: v[0] for k, v in FIN.items()}
+    return "\n".join(f"- *{rot.get(k, k)}*: {v}" for k, v in NOTAS_FIN.items())
+
+
+MANUAL_USO = """
+O **Price Discovery Scanning BR** reúne demonstrações financeiras (CVM), cotações (B3) e dados macro (BCB, IBGE,
+ANBIMA, Tesouro) de todas as empresas listadas na B3 com classificação setorial, para comparar empresas e setores,
+achar candidatas por indicador e acompanhar mercado e macro. Os números são extraídos e calculados automaticamente;
+indicadores com definição própria estão descritos na Metodologia, mais abaixo. O botão no topo da barra lateral leva
+ao app dos EUA (base da SEC).
+
+**Fluxo típico de uso.** 1) Escolha periodicidade, período e recorte setorial na barra lateral. 2) Veja o setor na
+*Visão do setor*. 3) Ordene no *Ranking* ou filtre por faixas no *Filtro por indicador*. 4) Clique numa empresa
+(tabelas e gráfico do Ranking) para abri-la na aba *Empresa*. 5) Baixe as tabelas em CSV/XLSX.
+
+#### Barra lateral (vale para quase todas as abas)
+- **Periodicidade**: Anual (DFP), LTM (últimos 12 meses: soma de 4 trimestres + balanço do último) ou Trimestral (ITR).
+- **Setor, Subsetor, Segmento**: classificação da B3, em cascata (vazio = todos). Inclui o setor Financeiro com
+  bancos e seguradoras.
+- **Empresas**: restringe as tabelas e gráficos às empresas escolhidas; o agregado do setor continua calculado sobre
+  todo o recorte setorial (para mostrar participação e "Demais empresas do setor").
+- **Exercícios / Período**: janela de datas mostrada nas séries.
+- **Esconder períodos com alerta de qualidade**: tira trimestres com diferença implausível, acumulado ausente ou LTM
+  que inclui esses trimestres.
+- **Métricas**: colunas da aba *Dados e download*.
+
+#### Universo: Todas, Não financeiras ou Bancos e seguradoras
+As abas *Visão do setor*, *Ranking* e *Filtro por indicador* têm o seletor **Universo**:
+- **Todas** (padrão): não financeiras e bancos/seguradoras juntos, só com indicadores de mesma definição nos dois
+  planos de contas — lucro líquido e PL dos controladores, ROE dos controladores, payout, crescimento estrutural,
+  dividendos + JCP pagos, crescimento do lucro e do PL, valor de mercado, P/L, P/VPA e dividend yield. Ficam de fora
+  margens (a "receita" de banco é a receita de intermediação), ROA e PL/ativo (banco é alavancado por natureza),
+  EBITDA, EV, dívida líquida, ROIC e capital de giro.
+- **Não financeiras**: todos os indicadores da base principal (EBITDA, ROIC, dívida, cobertura, prazos etc.).
+- **Bancos e seguradoras**: indicadores próprios do setor (margem financeira, PDD, carteira de crédito, eficiência,
+  composição do ativo, ROE, ROA, payout, P/L, P/VPA…), com o seletor de grupo (bancos e financeiras ou seguradoras e
+  resseguradoras), porque somar banco com seguradora distorce boa parte dos indicadores.
+
+#### Abas
+- **Altas e baixas**: variação do valor de mercado entre um pregão e outro (diária, semanal, mensal… até 5 anos),
+  maiores altas e baixas, mapa de calor por setor ponderado por valor de mercado ou por liquidez diária, variação por
+  setor contra os índices de referência, composição do Ibovespa (classificação do app ou da B3) e cotação dos
+  índices (Ibovespa e SMLL). Filtros próprios de setor e valor de mercado mínimo. Inclui bancos e seguradoras.
+- **Visão do setor**: um ou mais indicadores ao longo do tempo, com tabela por empresa, **setor agregado** (Σ
+  numerador ÷ Σ denominador), **mediana**, participação de cada empresa ("% do setor"), gráficos (sem recorte
+  setorial, agrupados por setor; com recorte, 10 maiores + "Demais"), crescimento acumulado em base 100 com
+  comparação ao IPCA/PIB, e dispersão entre dois indicadores. No universo *Bancos e seguradoras* mostra os
+  indicadores próprios do setor, com total/agregado do grupo, mediana e crescimento acumulado; o botão no fim baixa
+  a base completa do grupo.
+- **Empresa**: escolha *Não financeiras* ou *Bancos e seguradoras*. Séries da empresa contra a mediana do segmento,
+  subsetor, setor ou de uma cesta escolhida; conversão do EBITDA em caixa; prazos médios e ciclos; crescimento,
+  graus de alavancagem e DuPont; múltiplos de mercado; cotação, valor de mercado e EV diários (ajustáveis por
+  proventos e desdobramentos, nominal ou real) com comparação a outras empresas; dívida em debêntures × dívida do
+  balanço (custo médio estimado); aluguel de ações; estrutura societária; modelo de negócio e breve histórico
+  (curadoria própria). Para bancos e seguradoras: composição do ativo, múltiplos e as mesmas seções de mercado.
+- **Ranking**: ordena as empresas do recorte por um indicador num período (maiores ou menores). Clique numa barra
+  para abrir a empresa.
+- **Filtro por indicador**: uma linha por empresa com os fundamentos do LTM mais recente (ou do último anual) e os
+  múltiplos na última cotação. Defina faixas mínima/máxima em vários indicadores ao mesmo tempo; dá para excluir
+  cotações antigas e empresas com alerta. Download em CSV/XLSX.
+- **Calendário de resultados**: quem já entregou e quem ainda não entregou o ITR/DFP do trimestre (CVM, consulta
+  pública de documentos), com data estimada para os que faltam.
+- **Juros (ETTJ)**: curvas prefixada, real (IPCA) e inflação implícita da ANBIMA, comparação com datas anteriores e
+  histórico de vértices.
+- **Macro**: IPCA, PIB, câmbio (com datas de início e fim), expectativas Focus, contas públicas, despesas e receitas
+  do Governo Central, reservas internacionais e balança comercial.
+- **Dados e download**: base das não financeiras no recorte da barra lateral, com as métricas escolhidas (ou todas),
+  em CSV/XLSX. A base de bancos e seguradoras sai pela *Visão do setor*, universo *Bancos e seguradoras*.
+- **Cobertura**: anos e trimestres disponíveis por empresa e o motivo de séries curtas ou ausentes.
+"""
+
+METODO_COMUNS = """
+**Indicadores comuns (universo "Todas").** Mesma regra para não financeiras e bancos/seguradoras:
+- Lucro líquido (controladores) = lucro atribuído aos controladores da DRE (sem a linha, lucro líquido total).
+- PL (controladores) = PL total − não controladores (sem a linha, PL total).
+- ROE (controladores) = lucro dos controladores ÷ PL dos controladores no fim do período (anual e LTM; vazio no
+  trimestral e com PL ≤ 0). Difere do "ROE (LL / PL final)" das não financeiras, que usa lucro e PL totais.
+- Payout = dividendos + JCP pagos (DFC) ÷ lucro dos controladores; crescimento estrutural (controladores) =
+  ROE (controladores) × (1 − payout). Banco com dividendo pago negativo na DFC (captura com sinal trocado) fica sem
+  payout.
+- Crescimento do lucro e do PL dos controladores: contra o mesmo período do ano anterior.
+- Valor de mercado, P/L, P/VPA e dividend yield: mesma série de múltiplos das demais empresas (preço da B3 × ações;
+  P/L e P/VPA com lucro 12 meses e PL dos controladores; ponto no tempo no LTM e no trimestral).
+- Agregados do universo: Σ numerador ÷ Σ denominador (ex.: ROE = Σ lucro ÷ Σ PL; P/L = Σ valor de mercado ÷ Σ lucro).
+"""
+
+
 with aba_met:
   if EUA:
     eua.metodologia()
   else:
-    st.markdown("""
+    st.markdown("### Manual do usuário")
+    st.markdown(MANUAL_USO)
+    st.markdown("### Metodologia")
+    with st.expander("Fontes, períodos e indicadores das não financeiras", expanded=False):
+        st.markdown("""
 **Fontes.** Demonstrações: CVM Dados Abertos (DFP anual e ITR trimestral). Universo e classificação setorial:
-lista de empresas listadas da B3. Bancos e seguradoras fora da v1 (plano de contas de instituição financeira);
-shoppings, imóveis, holdings e demais empresas do setor "Financeiro" da B3 estão incluídos.
+lista de empresas listadas da B3. Bancos e seguradoras (subsetor "Intermediários Financeiros" e segmentos
+"Seguradoras" e "Resseguradoras") ficam numa base própria, por usarem plano de contas de instituição financeira;
+shoppings, imóveis, holdings e demais empresas do setor "Financeiro" da B3 estão na base principal.
 
 **Períodos.**
 - *Anual*: DFP; usa a versão reapresentada (exercício anterior da DFP seguinte) quando existe.
@@ -3864,24 +4108,42 @@ classe (indicado nas notas). Trimestral = ponto no tempo (último documento divu
 EBITDA dos 12 meses); anual = preço do fim do exercício com os números do exercício.
 P/VPA e P/L usam PL e lucro dos controladores; EV inclui a participação de não controladores.
 Dividend yield = dividendos + JCP pagos nos 12 meses (DFC, regime de caixa, só acionistas da controladora) ÷ valor de mercado.
+""")
+    with st.expander("Indicadores comuns (universo Todas)", expanded=False):
+        st.markdown(METODO_COMUNS)
+    with st.expander("Bancos e seguradoras", expanded=False):
+        st.markdown("""
+Base própria, a partir das demonstrações completas (DFP e ITR) com plano de contas de instituição financeira. Contas
+identificadas por descrição, porque os códigos mudam entre instituições e anos. Métricas são definições próprias;
+conferir com os releases. Basileia e inadimplência não constam da DFP.
 
-**Bancos e seguradoras (aba Financeiro).** Base separada, a partir das demonstrações completas (plano de
-contas próprio). Contas identificadas por descrição, porque os códigos mudam entre instituições e anos.
-ROE = lucro dos controladores ÷ PL dos controladores (PL total − não controladores), no fim do ano.
-Eficiência e carteira de crédito são aproximações próprias. Basileia e inadimplência não constam da DFP.
-Nas abas Financeiro e Empresa, a série segue a periodicidade da barra lateral: anual (DFP), trimestral (ITR; fluxo do trimestre
-por diferença dos acumulados; ROE, ROA e custo do crédito anualizados × 4) e LTM (4 trimestres somados, saldos do
-último trimestre). Múltiplos trimestrais no ponto no tempo: PL do último ITR/DFP divulgado e lucro LTM.
-Abertura do ativo: carteira de crédito bruta, (−) provisão, TVM e derivativos e demais ativos (resíduo).
-Crescimento (PL dos controladores, carteira de crédito, ativo total, despesa de PDD) = exercício ÷ exercício anterior − 1 (LTM e trimestral: contra o mesmo período do ano anterior);
-o gráfico mostra o crescimento acumulado em base 100 (por instituição e agregado do grupo em amostra casada).
+**Periodicidade.** Anual = DFP. LTM = fluxos dos últimos 4 trimestres somados; saldos (PL, ativo, carteira) do
+último trimestre. Trimestral = fluxo do trimestre (diferença dos acumulados do ITR); ROE, ROA e custo do crédito
+anualizados × 4, por instituição e no agregado do grupo. Valor de mercado e P/L na data de fim do período (P/L
+trimestral e LTM com o lucro dos 12 meses do múltiplo; anual com o lucro do exercício).
 
-**Limitações conhecidas.**
+**Definições.** ROE = lucro dos controladores ÷ PL dos controladores (PL total − não controladores), no fim do
+período. Eficiência e carteira de crédito são aproximações próprias. Abertura do ativo: carteira de crédito bruta,
+(−) provisão, TVM e derivativos e demais ativos (resíduo). Crescimento (PL dos controladores, carteira de crédito,
+ativo total, despesa de PDD) = período ÷ mesmo período do ano anterior − 1; o gráfico mostra o crescimento
+acumulado em base 100 (por instituição: valor ÷ valor do primeiro período × 100, interrompido se o valor fica zero
+ou negativo; agregado do grupo em amostra casada).
+
+**Agregado do grupo.** Indicadores em R$: soma (com "TOTAL DO GRUPO" e, com empresas escolhidas, "Demais do
+grupo"). Razões: Σ numerador ÷ Σ denominador das instituições com os dois dados. Crescimento: Σ valor ÷ Σ valor do
+período anterior − 1, só com as instituições que têm os dois períodos (amostra casada).
+
+**Notas por indicador.**
+""" + _notas_fin_md())
+    with st.expander("Limitações conhecidas", expanded=False):
+        st.markdown("""
 - D&A, capex e arrendamento vêm de busca textual na DFC: vazio = não identificado (nunca zero).
 - Arrendamento somado à dívida numa linha só fica vazio (com nota).
 - Locadoras de veículos registram a compra de frota no FCO, não no capex.
 - Universo só com empresas listadas hoje: medianas históricas têm viés de sobrevivência.
 - Trimestres podem divergir do anual quando há reapresentação (o anual usa a versão reapresentada).
+- Bancos e seguradoras: captura por descrição de conta; dividendos pagos e PDD podem faltar ou vir com sinal trocado
+  em algumas instituições (ex.: Santander).
 """)
 
 
