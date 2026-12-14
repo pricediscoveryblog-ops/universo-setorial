@@ -3336,16 +3336,29 @@ with aba_rank:
             d = d_rk[rot_rk == per]
         n = c3.slider("Quantas empresas", 5, 50, 20)
         ordem = st.radio("Ordem", ["Maiores", "Menores"], horizontal=True)
-        d = d.dropna(subset=[met]).sort_values(met, ascending=(ordem == "Menores")).head(n)
+        d_todas = d.dropna(subset=[met])
+        # média simples do indicador entre TODAS as empresas do recorte no período (não só as exibidas)
+        media_rk, n_media = d_todas[met].mean(), len(d_todas)
+        d = d_todas.sort_values(met, ascending=(ordem == "Menores")).head(n)
         fig = px.bar(d, x=met, y="rotulo", orientation="h", color="segmento",
                      labels={met: mets_rk[met][0], "rotulo": ""})
         fig.update_layout(height=max(350, 28 * len(d)), yaxis=dict(autorange="reversed"), legend_title_text="Segmento")
-        if mets_rk[met][1] == "pct":
+        fmt_rk = mets_rk[met][1]
+        if fmt_rk == "pct":
             fig.update_xaxes(tickformat=".0%")
+        if pd.notna(media_rk):
+            txt_media = (f"{media_rk * 100:,.1f}%" if fmt_rk == "pct" else f"{media_rk:,.2f}x" if fmt_rk == "x"
+                         else f"{media_rk:,.0f} dias" if fmt_rk == "d" else f"{UN} {media_rk:,.0f}")
+            txt_media = txt_media.replace(",", "X").replace(".", ",").replace("X", ".")
+            fig.add_vline(x=media_rk, line_dash="dash", line_width=2, line_color="#888888",
+                          annotation_text=f"Média: {txt_media}", annotation_position="top")
         ev_rk = st.plotly_chart(fig, width="stretch", on_select="rerun", selection_mode="points", key=chave_clicavel("clk_rank"))
         pts = list(getattr(getattr(ev_rk, "selection", None), "points", []) or [])
         if pts:
             ir_para_empresa(pts[0].get("y"), "clk_rank")
+        if pd.notna(media_rk):
+            st.caption(f"Linha tracejada = média simples do indicador entre as {n_media} empresas do recorte com dado no "
+                       "período (todas, não só as exibidas). Média simples é sensível a valores extremos.")
         if modo_rk == "Todas":
             st.caption("Universo 'Todas': não financeiras e bancos/seguradoras juntos, só com indicadores de mesma "
                        "definição nos dois planos de contas (ver Manual do usuário).")
