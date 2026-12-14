@@ -3337,8 +3337,18 @@ with aba_rank:
         n = c3.slider("Quantas empresas", 5, 50, 20)
         ordem = st.radio("Ordem", ["Maiores", "Menores"], horizontal=True)
         d_todas = d.dropna(subset=[met])
-        # média simples do indicador entre TODAS as empresas do recorte no período (não só as exibidas)
-        media_rk, n_media = d_todas[met].mean(), len(d_todas)
+        # referências entre TODAS as empresas do recorte no período (não só as exibidas): mediana sempre; média
+        # simples, trocada pela média aparada (5% em cada ponta) quando cai fora do intervalo interquartil (P25–P75),
+        # sinal de que a cauda está puxando a média
+        v_rk = d_todas[met].astype(float)
+        n_media = len(v_rk)
+        mediana_rk = v_rk.median()
+        media_rk, nome_media, aparada = v_rk.mean(), "Média", False
+        if n_media >= 4 and pd.notna(media_rk):
+            p25, p75 = v_rk.quantile(0.25), v_rk.quantile(0.75)
+            if not (p25 <= media_rk <= p75):
+                lo, hi = v_rk.quantile(0.05), v_rk.quantile(0.95)
+                media_rk, nome_media, aparada = v_rk[(v_rk >= lo) & (v_rk <= hi)].mean(), "Média aparada", True
         d = d_todas.sort_values(met, ascending=(ordem == "Menores")).head(n)
         fig = px.bar(d, x=met, y="rotulo", orientation="h", color="segmento",
                      labels={met: mets_rk[met][0], "rotulo": ""})
@@ -3346,19 +3356,28 @@ with aba_rank:
         fmt_rk = mets_rk[met][1]
         if fmt_rk == "pct":
             fig.update_xaxes(tickformat=".0%")
+        def _fmt_ref(v):
+            t = (f"{v * 100:,.1f}%" if fmt_rk == "pct" else f"{v:,.2f}x" if fmt_rk == "x"
+                 else f"{v:,.0f} dias" if fmt_rk == "d" else f"{UN} {v:,.0f}")
+            return t.replace(",", "X").replace(".", ",").replace("X", ".")
         if pd.notna(media_rk):
-            txt_media = (f"{media_rk * 100:,.1f}%" if fmt_rk == "pct" else f"{media_rk:,.2f}x" if fmt_rk == "x"
-                         else f"{media_rk:,.0f} dias" if fmt_rk == "d" else f"{UN} {media_rk:,.0f}")
-            txt_media = txt_media.replace(",", "X").replace(".", ",").replace("X", ".")
             fig.add_vline(x=media_rk, line_dash="dash", line_width=2, line_color="#888888",
-                          annotation_text=f"Média: {txt_media}", annotation_position="top")
+                          annotation_text=f"{nome_media}: {_fmt_ref(media_rk)}", annotation_position="top left")
+        if pd.notna(mediana_rk):
+            fig.add_vline(x=mediana_rk, line_dash="dot", line_width=2, line_color="#E8A33D",
+                          annotation_text=f"Mediana: {_fmt_ref(mediana_rk)}", annotation_position="top right",
+                          annotation_font_color="#E8A33D")
         ev_rk = st.plotly_chart(fig, width="stretch", on_select="rerun", selection_mode="points", key=chave_clicavel("clk_rank"))
         pts = list(getattr(getattr(ev_rk, "selection", None), "points", []) or [])
         if pts:
             ir_para_empresa(pts[0].get("y"), "clk_rank")
         if pd.notna(media_rk):
-            st.caption(f"Linha tracejada = média simples do indicador entre as {n_media} empresas do recorte com dado no "
-                       "período (todas, não só as exibidas). Média simples é sensível a valores extremos.")
+            st.caption(f"Referências calculadas sobre as {n_media} empresas do recorte com dado no período (todas, não só "
+                       "as exibidas). Pontilhada = mediana. Tracejada = média simples; quando ela cai fora do intervalo "
+                       "entre o 1º e o 3º quartil (P25–P75), sinal de que valores extremos a puxam, vira média aparada "
+                       "(exclui os 5% menores e os 5% maiores)."
+                       + (" **Neste período a média simples ficou fora do P25–P75: a linha mostra a média aparada.**"
+                          if aparada else ""))
         if modo_rk == "Todas":
             st.caption("Universo 'Todas': não financeiras e bancos/seguradoras juntos, só com indicadores de mesma "
                        "definição nos dois planos de contas (ver Manual do usuário).")
@@ -3977,7 +3996,9 @@ As abas *Visão do setor*, *Ranking* e *Filtro por indicador* têm o seletor **U
   balanço (custo médio estimado); aluguel de ações; estrutura societária; modelo de negócio e breve histórico
   (curadoria própria). Para bancos e seguradoras: composição do ativo, múltiplos e as mesmas seções de mercado.
 - **Ranking**: ordena as empresas do recorte por um indicador num período (maiores ou menores). Clique numa barra
-  para abrir a empresa.
+  para abrir a empresa. Linhas de referência sobre todas as empresas do recorte com dado (não só as exibidas):
+  mediana e média simples; se a média simples cair fora do intervalo P25–P75 (cauda de valores extremos), ela é
+  trocada pela média aparada (sem os 5% menores e os 5% maiores).
 - **Filtro por indicador**: uma linha por empresa com os fundamentos do LTM mais recente (ou do último anual) e os
   múltiplos na última cotação. Defina faixas mínima/máxima em vários indicadores ao mesmo tempo; dá para excluir
   cotações antigas e empresas com alerta. Download em CSV/XLSX.
