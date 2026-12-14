@@ -416,12 +416,17 @@ def versao_arquivos(*arqs) -> tuple:
     return tuple(a.stat().st_mtime if a.exists() else 0 for a in arqs)
 
 
-@st.cache_data(max_entries=1, show_spinner="Carregando a base…")
+# cache_resource (sem cópia por sessão e por execução, como na base americana): a base brasileira com bancos e
+# seguradoras chegou perto do limite de memória do Streamlit gratuito. As abas só filtram a base; as únicas escritas
+# fora daqui são colunas ausentes acrescentadas vazias (idempotentes).
+@st.cache_resource(max_entries=1, show_spinner="Carregando a base…")
 def carregar(versao: tuple = ()):
     base = pd.read_csv(DADOS / "base.csv.gz", low_memory=False)
     base["dt_fim"] = pd.to_datetime(base["dt_fim"], errors="coerce")
     base["cnpj"] = base["cnpj"].astype(str).str.zfill(14)
     base = calc_roic(enriquecer(base))
+    base["financeira"] = False          # marca do universo (bancos e seguradoras vêm de fin_lin com True)
+    base = base.copy()                  # desfragmenta (milhares de colunas inseridas uma a uma): menos memória por cópia
     cob = pd.read_csv(DADOS / "cobertura.csv") if (DADOS / "cobertura.csv").exists() else pd.DataFrame()
     meta = pd.read_json(DADOS / "metadados.json", typ="series") if (DADOS / "metadados.json").exists() else None
     return _carregar_resto(base, cob, meta)
@@ -1598,7 +1603,9 @@ if meta is not None:
 
 tipo_rot = st.sidebar.radio("Periodicidade", list(TIPOS), horizontal=False)
 tipo = TIPOS[tipo_rot]
-df_t = base[base["tipo"] == tipo].assign(financeira=False)
+if "financeira" not in base.columns:     # base em cache de versão anterior do código
+    base["financeira"] = False
+df_t = base[base["tipo"] == tipo]
 if TEM_FIN:
     df_t = pd.concat([df_t, fin_lin[fin_lin["tipo"] == tipo]], ignore_index=True)
 
