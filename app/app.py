@@ -1679,6 +1679,17 @@ def empresa_financeira():
         st.info("Sem ITRs desta instituição na base: mostrando a série anual (DFP).")
         anual, pares = True, fin
         d = fin[fin["rotulo"] == emp_f].sort_values("exercicio")
+    # período da barra lateral (Exercícios no anual; data de fechamento no LTM e no trimestral), como nas não financeiras
+    if JANELA:
+        def _na_janela(df_):
+            col_ = pd.to_datetime(df_["dt_fim"], errors="coerce") if JANELA[0] == "dt_fim" else \
+                pd.to_numeric(df_[JANELA[0]], errors="coerce")
+            return df_[col_.between(JANELA[1], JANELA[2])]
+        d_j = _na_janela(d)
+        if d_j.empty:
+            st.info("Sem dados desta instituição no período escolhido na barra lateral: mostrando a série completa.")
+        else:
+            d, pares = d_j, _na_janela(pares)
     x_col = "exercicio" if anual else "dt_fim"
     seg_f = d["segmento"].iloc[0]
     desc = ("série anual (DFP)" if anual else
