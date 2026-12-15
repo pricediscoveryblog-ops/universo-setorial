@@ -18,12 +18,16 @@ import warnings
 import numpy as np
 import pandas as pd
 
+_RX_RECOMPRA = (r"tesour|recompras? (?:de |das )?acoes|acoes propria|acoes (?:ordinarias |preferenciais )?(?:de emissao )?"
+                r"da (?:propria )?(?:cia|companhia)|aquisic\w* de acoes propria")
+_RX_RECOMPRA_EXC = (r"debent|\bbonds?\b|\bnotes\b|bonus de subscric|a termo|nao controlador|minoritari|"
+                    r"(?:de|da|das|em) (?:controlad|coligad)|plano de opc|outorg")
 warnings.filterwarnings("ignore", message="This pattern is interpreted as a regular expression")
 
 # fluxos: acumulados no exercício no documento; viram trimestre por diferença e LTM por soma
 FLUXOS = ["receita_total", "lucro_antes_ir", "lucro_liquido", "lucro_controladores", "resultado_bruto_intermediacao", "despesa_pdd",
           "receita_servicos", "receita_servicos_fora", "despesas_pessoal_adm", "margem_financeira_antes_pdd",
-          "dividendos_pagos"]
+          "dividendos_pagos", "recompra_acoes"]
 # saldos: posição na data do documento
 ESTOQUES = ["ativo_total", "patrimonio_liquido", "pl_controladores", "carteira_credito", "carteira_credito_bruta",
             "provisao_carteira", "tvm", "demais_ativos", "depositos"]
@@ -261,6 +265,16 @@ def metricas_documento(g: pd.DataFrame) -> tuple[dict, list]:
         reg("dividendos_pagos", dv)
     else:
         m["dividendos_pagos"] = np.nan
+    # recompra de ações (mesmo critério das não financeiras: cs.RX_RECOMPRA)
+    if len(dfc):
+        rc = dfc[dfc["cd_conta"].str.match(r"^6\.0[23]\.") & (dfc["valor_rs_mm"] < 0) &
+                 dfc["d"].str.contains(_RX_RECOMPRA) &
+                 ~dfc["d"].str.contains(_RX_RECOMPRA_EXC)]
+        rc = _topo(rc)
+        m["recompra_acoes"] = -rc["valor_rs_mm"].sum() if len(rc) else 0.0
+        reg("recompra_acoes", rc)
+    else:
+        m["recompra_acoes"] = np.nan
     return m, aud
 
 

@@ -36,7 +36,7 @@ FLUXOS = ["receita", "lucro_bruto", "ebit", "lucro_liquido", "lucro_controladore
           "fco", "fco_reportado", "fco_juros_no_fco", "fco_div_no_fco", "capex_imobilizado", "capex_intangivel", "capex_imob_intang_combinado",
           "capex_ativo_contrato", "capex_organico", "vendas_imob_intang", "capex_organico_liquido",
           "aquisicoes_participacoes", "capex_total", "capex_total_liquido", "ativo_contrato_no_fco",
-          "fcl_pos_arrend", "dividendos_pagos", "resultado_financeiro", "receitas_financeiras",
+          "fcl_pos_arrend", "dividendos_pagos", "recompra_acoes", "dividendos_recompra", "resultado_financeiro", "receitas_financeiras",
           "despesas_financeiras", "ir_csll_pagos", "juros_pagos", "principal_pago", "servico_divida_pago",
           "servico_div_arrend_misto", "capex_frota_fco", "baixa_frota_valor_contabil", "capex_frota_liquido",
           # construção de concessões (ICPC 01) e valores reportados antes do ajuste

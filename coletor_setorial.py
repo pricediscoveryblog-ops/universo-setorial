@@ -411,6 +411,11 @@ RX_DIVIDA = re.compile(r"emprestim|financiament|debent|divida|notas? comercia|no
 # arrendamento dentro de linha de dívida (inclui abreviação "arrends.")
 RX_ARR_SD = re.compile(r"arrendament|leasing|direito de uso|\barrends?\.")
 RX_SACADO = re.compile(r"risco sac|convenio|forfait")
+# Recompra de ações (DFC, financiamento ou, em poucas empresas, investimento): saída de caixa para ações próprias.
+# Exclui recompra de dívida (debêntures, bonds), bônus de subscrição, compra a termo (derivativo) e ações de
+# controladas/não controladores (aquisição de participação, não recompra).
+RX_RECOMPRA = re.compile(r"tesour|recompras? (?:de |das )?acoes|acoes propria|acoes (?:ordinarias |preferenciais )?(?:de emissao )?da (?:propria )?(?:cia|companhia)|aquisic\w* de acoes propria")
+RX_RECOMPRA_EXC = re.compile(r"debent|\bbonds?\b|\bnotes\b|bonus de subscric|a termo|nao controlador|minoritari|(?:de|da|das|em) (?:controlad|coligad)|plano de opc|outorg")
 RX_SD_VERBO = re.compile(r"amortiz|pag|liquid|quitac|resgat|recompra|reembols|devoluc")
 RX_SD_EXC = re.compile(r"capital proprio|\bjcp\b|dividend|receb|apropriad|provis|incorrid|derivativ|swap|hedge|capta|ingress|obtenc|acoes|tesouraria|custo")
 # Locadoras: compra de frota/ativo para locação no FCO e valor contábil dos ativos vendidos (ajuste não-caixa)
@@ -755,6 +760,17 @@ def calcular(sub: pd.DataFrame, aud: list, ctx: dict) -> dict:
         m["dividendos_pagos"] = -dv["VL"].sum() if len(dv) else 0.0
         if not len(dv):
             notas.append("nenhum pagamento de dividendos/JCP identificado na DFC (assumido 0)")
+
+    # Recompra de ações (positivo = pago): saídas de caixa nos blocos de financiamento/investimento (6.02/6.03).
+    # Linhas líquidas (aquisição − alienação/exercício de opções) entram só quando o líquido é saída.
+    rc = dfc[dfc["CD_CONTA"].str.match(r"^6\.0[23]\.") & (dfc["VL"] < 0)]
+    rc = rc[rc["DESC"].str.contains(RX_RECOMPRA) & ~rc["DESC"].str.contains(RX_RECOMPRA_EXC)]
+    rc = topo(rc)
+    for _, r in rc.iterrows():
+        aud.append({**ctx, "uso": "recompra_acoes", "demonstracao": r["DEMO"], "cd_conta": r["CD_CONTA"],
+                    "ds_conta": r["DS_CONTA"], "valor_rs_mm": r["VL"]})
+    m["recompra_acoes"] = np.nan if dfc.empty else (-rc["VL"].sum() if len(rc) else 0.0)
+    m["dividendos_recompra"] = m["dividendos_pagos"] + m["recompra_acoes"]
 
     # IR e CSLL pagos (positivo = pago): linhas de pagamento na DFC, fora dos ajustes não-caixa (6.01.01)
     # e do investimento (6.02). Exclui variação de saldos "a pagar/a recolher", diferidos, retidos e
