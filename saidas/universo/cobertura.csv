@@ -52,7 +52,7 @@ cnpj,empresa,ticker,setor,subsetor,segmento,anos_anuais,inicio_anual,fim_anual,t
 02992449000109,PROMPT PART,PRPT3,Outros,Outros,Outros,10,2016.0,2025.0,42,3T26,janela completa,
 02998301000181,GER PARANAP,GEPA3,Utilidade Pública,Energia Elétrica,Energia Elétrica,10,2016.0,2025.0,43,3T26,janela completa,
 02998611000104,ISA ENERGIA,ISAE3,Utilidade Pública,Energia Elétrica,Energia Elétrica,10,2016.0,2025.0,43,3T26,janela completa,
-03014553000191,TRIUNFO PART,TPIS3,Bens Industriais,Transporte,Exploração de Rodovias,10,2016.0,2025.0,41,1T26,janela completa,
+03014553000191,TRIUNFO PART,TPIS3,Bens Industriais,Transporte,Exploração de Rodovias,10,2016.0,2025.0,43,3T26,janela completa,
 03025305000146,ROD COLINAS,COLN,Bens Industriais,Transporte,Exploração de Rodovias,10,2016.0,2025.0,43,3T26,janela completa,
 03220438000173,EQUATORIAL,EQTL3,Utilidade Pública,Energia Elétrica,Energia Elétrica,10,2016.0,2025.0,43,3T26,janela completa,
 03303999000136,DTCOM-DIRECT,DTCY3,Bens Industriais,Serviços,Serviços Diversos,10,2016.0,2025.0,43,3T26,janela completa,
