@@ -267,7 +267,7 @@ def metricas_documento(g: pd.DataFrame) -> tuple[dict, list]:
         m["dividendos_pagos"] = np.nan
     # recompra de ações (mesmo critério das não financeiras: cs.RX_RECOMPRA)
     if len(dfc):
-        rc = dfc[dfc["cd_conta"].str.match(r"^6\.0[23]\.") & (dfc["valor_rs_mm"] < 0) &
+        rc = dfc[dfc["cd_conta"].str.startswith("6.03.") & (dfc["valor_rs_mm"] < 0) &
                  dfc["d"].str.contains(_RX_RECOMPRA) &
                  ~dfc["d"].str.contains(_RX_RECOMPRA_EXC)]
         rc = _topo(rc)

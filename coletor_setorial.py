@@ -411,7 +411,7 @@ RX_DIVIDA = re.compile(r"emprestim|financiament|debent|divida|notas? comercia|no
 # arrendamento dentro de linha de dívida (inclui abreviação "arrends.")
 RX_ARR_SD = re.compile(r"arrendament|leasing|direito de uso|\barrends?\.")
 RX_SACADO = re.compile(r"risco sac|convenio|forfait")
-# Recompra de ações (DFC, financiamento ou, em poucas empresas, investimento): saída de caixa para ações próprias.
+# Recompra de ações (DFC, atividades de financiamento, 6.03): saída de caixa para ações próprias.
 # Exclui recompra de dívida (debêntures, bonds), bônus de subscrição, compra a termo (derivativo) e ações de
 # controladas/não controladores (aquisição de participação, não recompra).
 RX_RECOMPRA = re.compile(r"tesour|recompras? (?:de |das )?acoes|acoes propria|acoes (?:ordinarias |preferenciais )?(?:de emissao )?da (?:propria )?(?:cia|companhia)|aquisic\w* de acoes propria")
@@ -761,9 +761,9 @@ def calcular(sub: pd.DataFrame, aud: list, ctx: dict) -> dict:
         if not len(dv):
             notas.append("nenhum pagamento de dividendos/JCP identificado na DFC (assumido 0)")
 
-    # Recompra de ações (positivo = pago): saídas de caixa nos blocos de financiamento/investimento (6.02/6.03).
+    # Recompra de ações (positivo = pago): saídas de caixa do bloco de financiamento (6.03).
     # Linhas líquidas (aquisição − alienação/exercício de opções) entram só quando o líquido é saída.
-    rc = dfc[dfc["CD_CONTA"].str.match(r"^6\.0[23]\.") & (dfc["VL"] < 0)]
+    rc = dfc[dfc["CD_CONTA"].str.startswith("6.03.") & (dfc["VL"] < 0)]
     rc = rc[rc["DESC"].str.contains(RX_RECOMPRA) & ~rc["DESC"].str.contains(RX_RECOMPRA_EXC)]
     rc = topo(rc)
     for _, r in rc.iterrows():
