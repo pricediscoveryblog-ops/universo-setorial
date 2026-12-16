@@ -1,19 +1,19 @@
 {
   "treasury_diario.csv.gz": {
-    "atualizado_em": "2026-12-13T03:20:53",
-    "status": "ok, 3236 linhas, último data = 2026-12-10"
+    "atualizado_em": "2026-12-16T05:16:36",
+    "status": "ok, 3238 linhas, último data = 2026-12-14"
   },
   "cpi_mensal.csv": {
-    "atualizado_em": "2026-12-13T03:20:57",
+    "atualizado_em": "2026-12-16T05:16:37",
     "status": "ok, 155 linhas, último mes = 2026-11"
   },
   "pib_trimestral.csv": {
-    "atualizado_em": "2026-12-13T03:20:59",
+    "atualizado_em": "2026-12-16T05:16:38",
     "status": "ok, 51 linhas, último trimestre = 3T26"
   },
   "dolar_diario.csv": {
-    "atualizado_em": "2026-12-13T03:21:01",
-    "status": "ok, 3231 linhas, último data = 2026-12-04"
+    "atualizado_em": "2026-12-16T05:16:39",
+    "status": "ok, 3236 linhas, último data = 2026-12-11"
   },
   "janela": {
     "inicio_coleta": "2014-01-01",
