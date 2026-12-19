@@ -1,6 +1,6 @@
 {
   "ipca_mensal.csv": {
-    "atualizado_em": "2026-12-18T06:45:45",
+    "atualizado_em": "2026-12-19T06:29:21",
     "status": "ok, 155 linhas, último mes = 2026-11"
   },
   "pib_trimestral.csv": {
@@ -8,8 +8,8 @@
     "status": "ok, 51 linhas, último trimestre = 3T26"
   },
   "cambio_diario.csv": {
-    "atualizado_em": "2026-12-18T06:45:56",
-    "status": "ok, 3253 linhas, último data = 2026-12-17"
+    "atualizado_em": "2026-12-19T06:31:12",
+    "status": "ok, 3254 linhas, último data = 2026-12-18"
   },
   "janela": {
     "inicio_coleta": "2014-01-01",
@@ -21,11 +21,11 @@
     "status": "ok, 51 linhas, último trimestre = 3T26"
   },
   "focus_anual.csv": {
-    "atualizado_em": "2026-12-18T06:46:02",
+    "atualizado_em": "2026-12-19T06:31:19",
     "status": "ok, 31676 linhas, último data = 2026-12-11"
   },
   "fiscal_mensal.csv": {
-    "atualizado_em": "2026-12-18T06:46:53",
+    "atualizado_em": "2026-12-19T06:32:20",
     "status": "ok, 154 linhas, último mes = 2026-10"
   },
   "rtn_mensal.csv": {
@@ -33,11 +33,11 @@
     "status": "ok, 154 linhas, último mes = 2026-10"
   },
   "reservas_diario.csv": {
-    "atualizado_em": "2026-12-18T06:47:13",
-    "status": "ok, 3252 linhas, último data = 2026-12-16"
+    "atualizado_em": "2026-12-19T06:39:24",
+    "status": "ok, 3253 linhas, último data = 2026-12-17"
   },
   "balanca_mensal.csv": {
-    "atualizado_em": "2026-12-18T06:47:24",
-    "status": "ok, 154 linhas, último mes = 2026-10"
+    "atualizado_em": "2026-12-19T06:39:38",
+    "status": "ok, 155 linhas, último mes = 2026-11"
   }
 }
