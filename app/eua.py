@@ -160,7 +160,8 @@ COLUNAS = [
     "div_liq_ebitda_pre_ifrs16"]
 # ROIC: calculado no coletor (coletor_eua.derivar) e só lido aqui, se o parquet já tiver as colunas (calcular no app
 # estourou a memória do Streamlit gratuito)
-COLUNAS_ROIC = ["roic_caixa", "roic_trad", "roic_caixa_ex_goodwill", "goodwill"]  # opcionais: lidas se existirem
+COLUNAS_ROIC = ["roic_caixa", "roic_trad", "roic_caixa_ex_goodwill", "goodwill",
+                "acoes_emitidas", "acoes_tesouraria", "acoes_circulacao", "pct_tesouraria"]  # opcionais: lidas se existirem
 
 
 def compactar(df: pd.DataFrame) -> pd.DataFrame:
@@ -441,6 +442,14 @@ EV = valor de mercado + dívida líquida + não controladores. EV/EBITDA equiv. 
 equivalente IFRS 16 (sem o dado no LTM: EBITDA + custo de arrendamento operacional do último 10-K); EV/EBITDA após
 arrend. financeiros = EV s/ arrendamentos ÷ EBITDA após arrend. financeiros. P/L e P/VPA com lucro e PL dos
 controladores; dividend yield = dividendos pagos em 12 meses ÷ valor de mercado.
+
+**Ações emitidas e em tesouraria.** Balanço do 10-K/10-Q em tags padrão (CommonStockSharesIssued,
+CommonStockSharesOutstanding, TreasuryStockCommonShares/TreasuryStockShares). Sem a tag de tesouraria, tesouraria =
+emitidas − em circulação; sem a de emitidas, emitidas = em circulação + tesouraria; só com ações em circulação, os dois
+ficam vazios. Muitas empresas americanas cancelam o que recompram (ex.: Apple): tesouraria zero não significa ausência
+de recompra — veja a queda das ações em circulação. Empresas que só divulgam por classe de ação ficam vazias. Os
+indicadores trazem a quantidade como informada; a seção da aba Empresa a leva à base de ações de hoje pelos
+desdobramentos do Yahoo Finance (cálculo próprio).
 
 **Limitações conhecidas.**
 - D&A: quando a empresa usa tag própria para o total do fluxo de caixa (ex.: Microsoft), usamos depreciação +

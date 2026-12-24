@@ -22,6 +22,13 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import importlib
+
+import capital
+
+capital = importlib.reload(capital)      # o Streamlit Cloud mantém módulos importados entre deploys
+fator_acoes_b3 = capital.fator_acoes_b3
+
 RAIZ_APP = Path(__file__).resolve().parent
 MERC = Path(os.environ.get("MERCADO_DIR", RAIZ_APP.parent / "saidas" / "mercado"))
 MACRO = RAIZ_APP.parent / "saidas"
@@ -253,20 +260,6 @@ def precos_eua(ticker: str) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 # ================================================================== eventos e ajustes (cálculo próprio)
-def fator_acoes_b3(evento: str, fator_b3: float) -> float:
-    """Novas ações por ação antiga a partir do fator publicado pela B3.
-    A B3 publica desdobramento e bonificação em % de ações novas (100 = 1 nova para cada 1 antiga → 2,0) e grupamento
-    como a quantidade resultante por ação antiga (0,1 = 10 para 1)."""
-    if pd.isna(fator_b3) or fator_b3 <= 0:
-        return np.nan
-    e = _n(evento)
-    if e.startswith("GRUPAMENTO"):
-        return fator_b3 if fator_b3 < 1 else 1 / fator_b3
-    if e.startswith("DESDOBRAMENTO") or e.startswith("BONIFICACAO"):
-        return 1 + fator_b3 / 100
-    return np.nan
-
-
 def _classe_isin(isin: str) -> str:
     """Espécie a partir do ISIN da B3 (BRPETRACNPR6 -> PN; BRTAEECDAM10 -> UNT)."""
     i = str(isin or "").upper()
@@ -765,6 +758,130 @@ def _rot(t, largura=26):
 def _col(df, *ps, ex=()):
     nrm = lambda c: unicodedata.normalize("NFKD", c).encode("ascii", "ignore").decode().lower()  # noqa: E731
     return next((c for c in df.columns if all(p in nrm(c) for p in ps) and not any(x in nrm(c) for x in ex)), None)
+
+
+# ================================================================== ações emitidas e em tesouraria
+@st.cache_data(max_entries=1, show_spinner=False)
+def capital_br(versao: tuple = ()) -> pd.DataFrame:
+    a = MERC / "acoes_capital.parquet"
+    if not a.exists():
+        return pd.DataFrame()
+    c = pd.read_parquet(a)
+    c["data"] = pd.to_datetime(c["data"])
+    c["cnpj"] = c["cnpj"].astype(str).str.zfill(14)
+    return c
+
+
+def _capital_eua(b: pd.DataFrame | None, ticker: str) -> tuple[pd.DataFrame, bool]:
+    """(série trimestral da SEC no formato da brasileira, True se os desdobramentos do Yahoo foram aplicados)."""
+    if b is None or b.empty or "acoes_circulacao" not in b:
+        return pd.DataFrame(), False
+    c = pd.DataFrame({"data": pd.to_datetime(b["dt_fim_original" if "dt_fim_original" in b else "dt_fim"]).to_numpy(),
+                      "fonte": "10-K/10-Q", "nota": "",
+                      **{n: pd.to_numeric(b[o], errors="coerce").to_numpy(float) * 1e6 for n, o in
+                         (("emitidas", "acoes_emitidas"), ("tesouraria", "acoes_tesouraria"),
+                          ("circulacao", "acoes_circulacao"))}})
+    c = c.dropna(subset=["circulacao"]).sort_values("data").reset_index(drop=True)
+    c["fator_eventos"], ok = 1.0, False
+    if len(c) and ticker:
+        try:
+            p, ev = precos_eua(ticker)
+            if len(p):
+                e = ev[ev["tipo"] == "acoes"].rename(columns={"data_ex": "data"}) if len(ev) else ev
+                s = p.drop_duplicates("data").set_index("data")["preco"].sort_index()
+                c["fator_eventos"] = capital.ajustar_serie(c["data"], c["circulacao"],
+                                                           s.reindex(c["data"], method="ffill").to_numpy(float),
+                                                           capital.juntar_eventos(e))
+                ok = True
+        except Exception:  # noqa: BLE001 — Yahoo fora do ar: mostra a série como informada
+            pass
+    return c, ok
+
+
+def secao_acoes(cnpj: str, raiz: str, eua: bool = False, chave: str = "cap", base_eua: pd.DataFrame | None = None):
+    """Total de ações emitidas e em tesouraria ao longo do tempo, um ponto por documento."""
+    st.subheader("Ações emitidas e em tesouraria")
+    tem_aj = True
+    if eua:
+        c, tem_aj = _capital_eua(base_eua, raiz)
+    else:
+        c = capital_br(_versao("acoes_capital.parquet"))
+        c = c[c["cnpj"] == str(cnpj).zfill(14)].sort_values("data") if len(c) else c
+    if c.empty:
+        st.info("Sem quantidade de ações em tags padrão no balanço da SEC para esta empresa (ou base ainda não recoletada)."
+                if eua else "Sem composição do capital para esta empresa, ou série ainda não gerada (aparece depois da "
+                            "próxima execução do coletor setorial).")
+        return
+    aj = st.toggle("Ajustar por desdobramentos, grupamentos e bonificações", value=True, key=f"{chave}_aj",
+                   disabled=not tem_aj,
+                   help="Leva todas as datas à base de ações de hoje: o que sobra de variação é emissão, cancelamento ou "
+                        "recompra. Desligado: quantidade como informada em cada documento.") and tem_aj
+    k = c["fator_eventos"].to_numpy(float) if aj else np.ones(len(c))
+    d = pd.DataFrame({"data": c["data"].to_numpy(), "fonte": c["fonte"].to_numpy(), "nota": c["nota"].to_numpy(),
+                      **{n: c[n].to_numpy(float) * k / 1e6 for n in ("emitidas", "tesouraria", "circulacao")}})
+    d["pct"] = d["tesouraria"] / d["emitidas"].where(d["emitidas"] > 0)
+    br = lambda t: t.replace(",", "X").replace(".", ",").replace("X", ".")  # noqa: E731
+    casas = 1 if d["circulacao"].abs().max() >= 10 or d["emitidas"].abs().max() >= 10 else 3
+    mi = lambda v: br(f"{v:,.{casas}f} mi") if pd.notna(v) else "-"  # noqa: E731
+    pc = lambda v, s="": br(f"{v:{s}.2%}") if pd.notna(v) else "-"  # noqa: E731
+    u = d.iloc[-1]
+    # variação das ações em circulação em 12 meses: documento de ~1 ano antes
+    ant = d[(d["data"] - (u["data"] - pd.DateOffset(years=1))).abs() <= pd.Timedelta(days=25)]
+    var = u["circulacao"] / ant["circulacao"].iloc[-1] - 1 if len(ant) and ant["circulacao"].iloc[-1] > 0 else np.nan
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric(f"Emitidas ({pd.Timestamp(u['data']).strftime('%d/%m/%Y')})", mi(u["emitidas"]))
+    m2.metric("Em tesouraria", mi(u["tesouraria"]))
+    m3.metric("Tesouraria ÷ emitidas", pc(u["pct"]))
+    m4.metric("Ações em circulação em 12 meses" + (" (ajustado)" if aj else ""), pc(var, "+"),
+              help="Variação de emitidas − tesouraria contra o documento de um ano antes. Positivo = diluição; negativo = "
+                   "recompra ou cancelamento líquidos.")
+    g1, g2 = st.columns([1.6, 1])
+    fig = go.Figure()
+    ht = "%{y:,.2f} mi<extra>%{fullData.name}</extra>"
+    # sem tesouraria informada, a barra mostra o total emitido (não supõe tesouraria zero)
+    fig.add_trace(go.Bar(x=d["data"], y=d["circulacao"].fillna(d["emitidas"]), name="Em circulação", hovertemplate=ht,
+                         marker_color="#4C78A8"))
+    fig.add_trace(go.Bar(x=d["data"], y=d["tesouraria"], name="Em tesouraria", hovertemplate=ht, marker_color="#F58518"))
+    fig.add_trace(go.Scatter(x=d["data"], y=d["emitidas"], name="Emitidas (total)", mode="lines", hovertemplate=ht,
+                             line=dict(color="#9ca3af", width=1.5)))
+    fig.update_layout(title="Ações emitidas = em circulação + em tesouraria (milhões)", barmode="stack", height=380,
+                      hovermode="x unified", legend=dict(orientation="h", y=-0.2), margin=dict(t=40, b=20, l=10, r=10))
+    g1.plotly_chart(fig, width="stretch", key=f"{chave}_fig")
+    fig = go.Figure(go.Scatter(x=d["data"], y=d["pct"], mode="lines+markers", line=dict(color="#F58518"),
+                               hovertemplate="%{y:.2%}<extra></extra>"))
+    fig.update_layout(title="Ações em tesouraria (% das emitidas)", height=380, margin=dict(t=40, b=20, l=10, r=10))
+    fig.update_yaxes(tickformat=".1%", rangemode="tozero")
+    g2.plotly_chart(fig, width="stretch", key=f"{chave}_pct")
+    if aj:
+        v = d["emitidas"].fillna(d["circulacao"])
+        r = np.log((v / v.shift(1)).where(lambda x: x > 0)).abs()
+        saltos = [pd.Timestamp(x).strftime("%m/%Y") for x in d.loc[r > np.log(1.8), "data"]]
+        if saltos:
+            st.caption(f"⚠️ Variação de 1,8x ou mais sem evento societário identificado em {', '.join(saltos)}: pode ser "
+                       "emissão, fusão ou erro no documento. Confira antes de ler como diluição.")
+    st.caption("Fonte: balanço do 10-K/10-Q (SEC). Sem a tag de tesouraria, tesouraria = emitidas − em circulação. Muitas "
+               "empresas cancelam o que recompram: tesouraria zero não significa ausência de recompra. Ajuste por "
+               "desdobramentos: Yahoo Finance, cálculo próprio."
+               + ("" if tem_aj else " Desdobramentos indisponíveis agora: série como informada.") if eua else
+               "Fonte: CVM. Desde 2020, composição do capital de cada ITR/DFP; antes, uma foto por ano do Formulário de "
+               "Referência (capital social e posição acionária), posicionada em 30/06; sem tesouraria informada, a barra "
+               "mostra só o total emitido. Em circulação = emitidas − tesouraria (não é o free float). Ajuste por eventos: "
+               "cálculo próprio, com a lista da B3 e, onde ela falha, preço e documentos; bonificação pequena fora da lista "
+               "da B3 aparece como emissão.")
+    with st.expander("Tabela por documento"):
+        t = c.assign(data=c["data"].dt.date)
+        cols = {"data": "Data", "fonte": "Documento", "emitidas_on": "Emitidas ON", "emitidas_pn": "Emitidas PN",
+                "tesouraria_on": "Tesouraria ON", "tesouraria_pn": "Tesouraria PN", "emitidas": "Emitidas",
+                "tesouraria": "Tesouraria", "circulacao": "Em circulação", "fator_eventos": "Fator para a base de hoje",
+                "nota": "Nota"}
+        t = t[[x for x in cols if x in t]].rename(columns=cols).iloc[::-1]
+        st.dataframe(t, hide_index=True, width="stretch", column_config={
+            **{x: st.column_config.NumberColumn(x, format="%,.0f") for x in list(cols.values())[2:9] if x in t},
+            "Fator para a base de hoje": st.column_config.NumberColumn(format="%.6g")})
+        st.caption("Quantidades como informadas em cada data (em unidades), antes do ajuste por eventos.")
+        st.download_button("⬇️ Ações emitidas e em tesouraria (CSV)",
+                           t.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
+                           file_name=f"acoes_{raiz}.csv", mime="text/csv", key=f"{chave}_csv")
 
 
 def secao_estrutura(cnpj: str, nome: str, eua: bool = False, chave: str = "soc"):

@@ -235,7 +235,14 @@ METRICAS = {
     "ev_receita_com_arrend": ("EV/Receita líquida (EV c/ arrend.)", "x", "Mercado"),
     "ev_receita_sem_arrend": ("EV/Receita líquida (EV s/ arrend.)", "x", "Mercado"),
     "dividend_yield": ("Dividend yield", "pct", "Mercado"),
+    # quantidade de ações (CVM: composição do capital do ITR/DFP e FRE; SEC: balanço), como informada em cada data, sem
+    # ajuste por desdobramentos (a seção 'Ações emitidas e em tesouraria' da aba Empresa traz a série ajustada)
+    "acoes_emitidas": ("Ações emitidas (todas as classes)", "mi", "Ações e tesouraria"),
+    "acoes_tesouraria": ("Ações em tesouraria", "mi", "Ações e tesouraria"),
+    "acoes_circulacao": ("Ações em circulação (emitidas − tesouraria)", "mi", "Ações e tesouraria"),
+    "pct_tesouraria": ("Ações em tesouraria ÷ emitidas", "pct", "Ações e tesouraria"),
 }
+ACOES = ["acoes_emitidas", "acoes_tesouraria", "acoes_circulacao", "pct_tesouraria"]
 ROT = {k: v[0] for k, v in METRICAS.items()}
 # razões agregadas do setor = soma do numerador / soma do denominador (só empresas com os dois)
 AGREG = {"margem_bruta": ("lucro_bruto", "receita"), "margem_ebit": ("ebit", "receita"),
@@ -277,7 +284,7 @@ TIPOS = {"Anual": "anual", "LTM (últimos 12 meses)": "ltm", "Trimestral": "trim
 #   Não financeiras = todos os indicadores da base principal; Bancos e seguradoras = indicadores próprios do setor.
 UNIVERSOS = ["Todas", "Não financeiras", "Bancos e seguradoras"]
 COMUNS = ["ll_ctrl", "pl_ctrl", "roe_ctrl", "payout_ll", "g_ctrl", "dividendos_pagos", "cresc_ll_ctrl", "cresc_pl_ctrl",
-          "valor_mercado", "p_l", "p_vpa", "dividend_yield"]
+          "valor_mercado", "p_l", "p_vpa", "dividend_yield"] + ACOES
 
 # Bancos e seguradoras: (rótulo, formato, agregação do setor)
 # agregação: "soma" | (numerador, denominador) para razão das somas | None (só mediana)
@@ -314,6 +321,7 @@ FIN = {
     "payout": ("Payout (dividendos pagos ÷ lucro)", "pct", ("dividendos_pagos", "lucro_controladores")),
     "valor_mercado": ("Valor de mercado", "mm", "soma"),
     "p_l": ("P/L", "x", ("valor_mercado", "lucro_controladores")),
+    **{k: (*METRICAS[k][:2], None) for k in ACOES},
     # crescimento contra o exercício anterior; o gráfico mostra o crescimento acumulado (base 100)
     "cresc_pl_controladores": ("Crescimento do PL (controladores) (a/a)", "pct", "cresc"),
     "cresc_carteira_credito": ("Crescimento da carteira de crédito (a/a)", "pct", "cresc"),
@@ -605,7 +613,31 @@ def juntar_mult(base: pd.DataFrame, mult: pd.DataFrame, leve: bool = False) -> p
     return base
 
 
+def juntar_acoes(b: pd.DataFrame) -> pd.DataFrame:
+    """Ações emitidas, em tesouraria e em circulação (milhões) na data de cada período: documento da própria data ou o
+    último até ~6 meses antes (os FREs dos anos sem composição do capital no ITR/DFP entram em 30/06)."""
+    arq = DADOS.parent / "mercado" / "acoes_capital.parquet"
+    if b.empty or not arq.exists():
+        return b
+    try:
+        a = pd.read_parquet(arq, columns=["cnpj", "data", "emitidas", "tesouraria", "circulacao"])
+        a["cnpj"], a["data"] = a["cnpj"].astype(str).str.zfill(14), pd.to_datetime(a["data"]).astype("datetime64[ns]")
+        k = pd.DataFrame({"cnpj": b["cnpj"].astype(str).to_numpy(), "_i": np.arange(len(b)),
+                          "data": pd.to_datetime(b["dt_fim"], errors="coerce").astype("datetime64[ns]").to_numpy()})
+        k = k.dropna(subset=["data"])
+        j = pd.merge_asof(k.sort_values("data"), a.sort_values("data"), on="data", by="cnpj",
+                          tolerance=pd.Timedelta(days=190)).set_index("_i").reindex(np.arange(len(b)))
+        for c, o in (("acoes_emitidas", "emitidas"), ("acoes_tesouraria", "tesouraria"),
+                     ("acoes_circulacao", "circulacao")):
+            b[c] = j[o].to_numpy(float) / 1e6
+        b["pct_tesouraria"] = b["acoes_tesouraria"] / b["acoes_emitidas"].where(b["acoes_emitidas"] > 0)
+    except Exception:  # noqa: BLE001 — arquivo em formato inesperado: indicadores vazios, o app não cai
+        pass
+    return b
+
+
 def _carregar_resto(base, cob, meta):
+    base = juntar_acoes(base)
     fin = pd.read_csv(DADOS / "financeiras.csv.gz", dtype={"cnpj": str}) if (DADOS / "financeiras.csv.gz").exists() else pd.DataFrame()
     if not fin.empty:
         for k in FIN:  # métricas novas ausentes em bases geradas por versões anteriores do coletor
@@ -618,6 +650,7 @@ def _carregar_resto(base, cob, meta):
         if "tipo" not in fin.columns:
             fin["tipo"] = "anual"
         fin["cnpj"] = fin["cnpj"].astype(str).str.zfill(14)
+        fin = juntar_acoes(fin)
         fin_per = fin[fin["tipo"].isin(["trimestral", "ltm"])].copy()
         fin_per["dt_fim"] = pd.to_datetime(fin_per["dt_fim"], errors="coerce")
         fin_per = calc_cresc_fin_per(fin_per)
@@ -1410,6 +1443,8 @@ def secao_vm_ev_sobrepostos(emp: str, cnpj: str, cesta_padrao: list | None = Non
                 yy, eixo, ht = y * 100, "y2", "%{y:.1f}%"
             elif f == "d":
                 yy, eixo, ht = y, "y2", "%{y:.0f} dias"
+            elif f == "mi":
+                yy, eixo, ht = y, "y2", "%{y:,.1f} mi de ações"
             else:
                 yy, eixo, ht = y, "y2", "%{y:.2f}x"
             tem_dir |= eixo == "y2"
@@ -1438,7 +1473,7 @@ def secao_vm_ev_sobrepostos(emp: str, cnpj: str, cesta_padrao: list | None = Non
                     "Variação": (y.iloc[-1] / y.iloc[0] - 1) if y.iloc[0] > 0 else np.nan,
                     "Mínimo": y.min() * fat, "Máximo": y.max() * fat,
                     "Unidade": un_mm if f == "mm" else "%" if f == "pct" else "dias" if f == "d" else
-                    "pontos" if f == "idx" else "x"})
+                    "pontos" if f == "idx" else "mi de ações" if f == "mi" else "x"})
     if res:
         with st.expander("Resumo do período"):
             st.dataframe(pd.DataFrame(res), hide_index=True, width="stretch", column_config={
@@ -1474,6 +1509,8 @@ def fmt_tabela(df: pd.DataFrame, cols: list[str]) -> dict:
             cfg[c] = st.column_config.NumberColumn(rot, format="%.1f%%")
         elif f == "d":
             cfg[c] = st.column_config.NumberColumn(f"{rot} (dias)", format="%.0f")
+        elif f == "mi":
+            cfg[c] = st.column_config.NumberColumn(f"{rot} (milhões)", format="%,.2f")
         else:
             cfg[c] = st.column_config.NumberColumn(rot, format="%.2fx")
     return cfg
@@ -1529,7 +1566,8 @@ else:
     carregar_eua.clear()                              # um mercado por vez na memória (Streamlit gratuito)
     try:
         base, cob, meta, fin, mult, fin_per = carregar(versao_arquivos(*(DADOS / f for f in (
-            "base.csv.gz", "cobertura.csv", "metadados.json", "financeiras.csv.gz", "multiplos.csv.gz"))))
+            "base.csv.gz", "cobertura.csv", "metadados.json", "financeiras.csv.gz", "multiplos.csv.gz")),
+            DADOS.parent / "mercado" / "acoes_capital.parquet"))
     except FileNotFoundError:
         st.error(f"Base não encontrada em {DADOS}. Rode o workflow no modo universo.")
         st.stop()
@@ -1538,7 +1576,7 @@ else:
 # cache de carregar()/carregar_eua() só olha os arquivos de dados, não o código das derivadas. Métrica nova ausente ->
 # limpa o cache e recarrega uma vez; se ainda faltar, a coluna entra vazia (a aba não cai com KeyError).
 _faltam_base = [c for c in CRESC_BASE if c in base.columns and "cresc_" + c not in base.columns] + \
-               [c for c in ("payout_ll", "lucro_base_payout", "g_estrutural", "roe_ctrl", "g_ctrl") if c not in base.columns]
+               [c for c in ("payout_ll", "lucro_base_payout", "g_estrutural", "roe_ctrl", "g_ctrl", *ACOES) if c not in base.columns]
 if _faltam_base and not st.session_state.get("_base_recarregada"):
     st.session_state["_base_recarregada"] = True
     carregar.clear()
@@ -1887,6 +1925,8 @@ def extras_financeira(emp_f: str, d: pd.DataFrame, seg_f: str):
                    f"Comparáveis: o papel com maior saldo alugado de cada instituição do segmento {seg_f}.")
 
     st.divider()
+    _mm.secao_acoes(_cn, _tk[:4], chave="cap_f")
+    st.divider()
     _mm.secao_estrutura(_cn, emp_f.split(" — ")[-1] if " — " in emp_f else emp_f, chave="soc_f")
     st.divider()
     _mm.secao_modelo(_tk[:4], emp_f)
@@ -2222,7 +2262,7 @@ def visao_financeiras(setor_fin: pd.DataFrame, filtrado_fin: pd.DataFrame):
         st.info("Nenhuma instituição deste grupo no filtro da barra lateral.")
         return
     opcoes = [k for k in FIN if k in ff.columns and ff[k].notna().any()] or list(FIN)
-    rot_ind_f = lambda k: FIN[k][0] + {"mm": " (R$ mm)", "pct": " (%)", "x": " (x)"}[FIN[k][1]]
+    rot_ind_f = lambda k: FIN[k][0] + {"mm": " (R$ mm)", "pct": " (%)", "x": " (x)", "mi": " (milhões)"}[FIN[k][1]]
     inds_f = multiselect_seguro(c2, "Indicadores", opcoes, opcoes[:1], "fin_inds", format_func=rot_ind_f,
                                 help="Escolha um ou mais: cada indicador aparece em sequência, com tabela, "
                                      "gráfico e download próprios.")
@@ -2389,7 +2429,7 @@ def visao_setor(setor_f: pd.DataFrame, filtrado: pd.DataFrame, opcoes: list, pad
         st.info("Nenhum dado para o filtro.")
     else:
         c1, c2 = st.columns([2, 1])
-        rot_ind = lambda k: ROT[k] + {"mm": f" ({UN})", "pct": " (%)", "x": " (x)", "d": " (dias)"}[METRICAS[k][1]]
+        rot_ind = lambda k: ROT[k] + {"mm": f" ({UN})", "pct": " (%)", "x": " (x)", "d": " (dias)", "mi": " (milhões)"}[METRICAS[k][1]]
         inds = multiselect_seguro(c1, "Indicadores", opcoes, padrao, "set_inds" + sufixo, format_func=rot_ind,
                                   help="Escolha um ou mais: cada indicador aparece em sequência, com tabela, "
                                        "gráfico e download próprios.")
@@ -2442,7 +2482,7 @@ def visao_setor(setor_f: pd.DataFrame, filtrado: pd.DataFrame, opcoes: list, pad
                     demais = total - d_emp.groupby("_c")[ind].sum(min_count=1).reindex(periodos).fillna(0)
                     linhas_extra["Demais empresas do setor"] = demais / total if pct_setor else demais
                 linhas_extra["TOTAL DO SETOR (filtro)"] = total / total if pct_setor else total
-            else:
+            elif ind not in ACOES:       # somar ações de empresas diferentes não tem leitura: só mediana
                 linhas_extra["SETOR AGREGADO"] = total
             if not pct_setor:
                 linhas_extra["Mediana do setor"] = mediana
@@ -2472,7 +2512,10 @@ def visao_setor(setor_f: pd.DataFrame, filtrado: pd.DataFrame, opcoes: list, pad
                            ". Mudanças no total também refletem entrada de empresas (IPOs) na base.")
                 if fmt == "mm" and (setor_f[ind] < 0).any():
                     st.caption("⚠️ Há valores negativos neste indicador; a participação percentual pode não fazer sentido.")
-                if fmt != "mm":
+                if ind in ACOES:
+                    st.caption("Quantidade como informada em cada data, sem ajuste por desdobramentos e grupamentos. Para a "
+                               "série ajustada, veja 'Ações emitidas e em tesouraria' na aba Empresa.")
+                elif fmt != "mm":
                     st.caption("Setor agregado = soma do numerador ÷ soma do denominador das empresas com os dois dados "
                                "(ex.: margem EBITDA = Σ EBITDA ÷ Σ receita).")
 
@@ -2641,7 +2684,8 @@ def visao_setor(setor_f: pd.DataFrame, filtrado: pd.DataFrame, opcoes: list, pad
                     fig = go.Figure()
                     for r in tab.index[:10]:
                         fig.add_trace(go.Scatter(x=periodos, y=tab.loc[r], mode="lines+markers", name=r.split(" — ")[0]))
-                    fig.add_trace(go.Scatter(x=periodos, y=total, mode="lines", name="Setor agregado", line=dict(width=4, dash="dash")))
+                    if ind not in ACOES:
+                        fig.add_trace(go.Scatter(x=periodos, y=total, mode="lines", name="Setor agregado", line=dict(width=4, dash="dash")))
                     fig.add_trace(go.Scatter(x=periodos, y=mediana, mode="lines", name="Mediana", line=dict(dash="dot")))
                     fig.update_layout(height=480, legend_title_text="")
                     if fmt == "pct":
@@ -3173,7 +3217,10 @@ with aba_emp:
                            "dia (eletrônico e balcão). Saldo alugado ÷ ações em circulação da última composição do capital. "
                            "Comparáveis: o papel com maior saldo alugado de cada empresa do grupo escolhido.")
 
-        # ---- estrutura societária e modelo de negócio (fim da visão da empresa)
+        # ---- ações emitidas e em tesouraria, estrutura societária e modelo de negócio (fim da visão da empresa)
+        st.divider()
+        _mm.secao_acoes(_cn_e, _tk_e if EUA else _tk_e[:4], eua=EUA, chave="cap_e",
+                        base_eua=base[(base["cnpj"] == _cn_e) & (base["tipo"] == "trimestral")] if EUA else None)
         st.divider()
         _mm.secao_estrutura(_cn_e, emp.split(" — ")[-1] if " — " in emp else emp, eua=EUA, chave="soc_e")
         st.divider()
@@ -3273,7 +3320,8 @@ with aba_scr:
     sel_scr = multiselect_seguro(c1, "Indicadores para filtrar", opcoes_scr, list(padrao_scr), "scr_ind_" + modo_scr,
                                  format_func=lambda k: rot_scr[k] + (" (%)" if fmt_scr[k] == "pct" else
                                                                      f" ({UN})" if fmt_scr[k] == "mm" else
-                                                                     " (dias)" if fmt_scr[k] == "d" else " (x)"))
+                                                                     " (dias)" if fmt_scr[k] == "d" else
+                                                                     " (milhões)" if fmt_scr[k] == "mi" else " (x)"))
     sem_velha = c2.checkbox("Excluir cotações antigas (último negócio há mais de 30 dias)", value=True, key="scr_velha")
     sem_alerta = c2.checkbox("Excluir empresas com alerta de qualidade no último LTM", value=False, key="scr_alerta")
     res = snap.copy()
@@ -3321,6 +3369,8 @@ with aba_scr:
             cfg[k] = st.column_config.NumberColumn(rot_scr[k], format="%.2fx")
         elif fmt_scr[k] == "d":
             cfg[k] = st.column_config.NumberColumn(rot_scr[k] + " (dias)", format="%.0f")
+        elif fmt_scr[k] == "mi":
+            cfg[k] = st.column_config.NumberColumn(rot_scr[k] + " (milhões)", format="%,.2f")
         else:
             cfg[k] = st.column_config.NumberColumn(rot_scr[k] + f" ({UN})", format="%,.0f")
     vis_r = vis_r.sort_values(mostrar[0] if mostrar else "rotulo")
@@ -3379,7 +3429,7 @@ with aba_rank:
             fig.update_xaxes(tickformat=".0%")
         def _fmt_ref(v):
             t = (f"{v * 100:,.1f}%" if fmt_rk == "pct" else f"{v:,.2f}x" if fmt_rk == "x"
-                 else f"{v:,.0f} dias" if fmt_rk == "d" else f"{UN} {v:,.0f}")
+                 else f"{v:,.0f} dias" if fmt_rk == "d" else f"{v:,.1f} mi" if fmt_rk == "mi" else f"{UN} {v:,.0f}")
             return t.replace(",", "X").replace(".", ",").replace("X", ".")
         if pd.notna(media_rk):
             fig.add_vline(x=media_rk, line_dash="dash", line_width=2, line_color="#888888",
@@ -3928,7 +3978,7 @@ with aba_dados:
     gerar = (not EUA) or st.toggle("Preparar arquivos para download (CSV e XLSX)", key="dl_eua",
                                    help="Na base americana os arquivos são grandes: só são gerados quando você pede.")
     if gerar:
-        rot_cols = {c: (ROT[c] + (f" ({UN})" if METRICAS[c][1] == "mm" else "")) for c in mets_vis}
+        rot_cols = {c: (ROT[c] + (f" ({UN})" if METRICAS[c][1] == "mm" else " (milhões)" if METRICAS[c][1] == "mi" else "")) for c in mets_vis}
         exp = saida.assign(dt_fim=saida["dt_fim"].dt.date).rename(columns=rot_cols)
         c1, c2 = st.columns(2)
         c1.download_button("⬇️ Baixar CSV", exp.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
@@ -4014,7 +4064,7 @@ As abas *Visão do setor*, *Ranking* e *Filtro por indicador* têm o seletor **U
   subsetor, setor ou de uma cesta escolhida; conversão do EBITDA em caixa; prazos médios e ciclos; crescimento,
   graus de alavancagem e DuPont; múltiplos de mercado; cotação, valor de mercado e EV diários (ajustáveis por
   proventos e desdobramentos, nominal ou real) com comparação a outras empresas; dívida em debêntures × dívida do
-  balanço (custo médio estimado); aluguel de ações; estrutura societária; modelo de negócio e breve histórico
+  balanço (custo médio estimado); aluguel de ações; ações emitidas e em tesouraria; estrutura societária; modelo de negócio e breve histórico
   (curadoria própria). Para bancos e seguradoras: composição do ativo, múltiplos e as mesmas seções de mercado.
 - **Ranking**: ordena as empresas do recorte por um indicador num período (maiores ou menores). Clique numa barra
   para abrir a empresa. Linhas de referência sobre todas as empresas do recorte com dado (não só as exibidas):
@@ -4155,6 +4205,15 @@ shoppings, imóveis, holdings e demais empresas do setor "Financeiro" da B3 est�
 - Graus de alavancagem também na visão do setor (por empresa e, sem recorte, por setor sobre os agregados).
 - Crescimento contra o mesmo período do ano anterior (anual ou LTM). GAO = Δ% EBIT ÷ Δ% receita;
   GAF = Δ% lucro líquido ÷ Δ% EBIT; GAT = GAO × GAF. Vazios quando o denominador varia menos de 1%.
+
+**Ações emitidas e em tesouraria.** Composição do capital do ITR/DFP (CVM), que existe em dados abertos desde 2020;
+antes disso, uma foto por ano do Formulário de Referência: emitidas = capital social integralizado (item 17.1) e
+tesouraria = linha "Ações Tesouraria" da posição acionária (item 15.1), sem a qual fica vazia (nunca zero). Em
+circulação = emitidas − tesouraria (não é o free float). Quantidade informada em milhares ou com erro de escala é
+corrigida pela mesma regra do valor de mercado, com nota. Os indicadores do setor, do ranking e do download trazem a
+quantidade como informada na data; a seção da aba Empresa também a leva à base de ações de hoje. Eventos: lista da B3;
+o que falta nela, pelo salto do preço num pregão ou por mudança exata de proporção entre documentos, sempre
+confirmado pela quantidade informada (cálculo próprio). Bonificação pequena que a B3 não lista aparece como emissão.
 
 **Múltiplos de mercado (aba Empresa).** Preço de fechamento da série histórica da B3 (COTAHIST), sem ajuste
 por eventos corporativos, × ações em circulação (composição do capital do ITR/DFP, sem tesouraria), somando
