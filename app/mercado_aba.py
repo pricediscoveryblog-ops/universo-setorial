@@ -781,7 +781,7 @@ def _capital_eua(b: pd.DataFrame | None, ticker: str) -> tuple[pd.DataFrame, boo
                       **{n: pd.to_numeric(b[o], errors="coerce").to_numpy(float) * 1e6 for n, o in
                          (("emitidas", "acoes_emitidas"), ("tesouraria", "acoes_tesouraria"),
                           ("circulacao", "acoes_circulacao"))}})
-    c = c.dropna(subset=["circulacao"]).sort_values("data").reset_index(drop=True)
+    c = c.dropna(subset=["circulacao", "emitidas"], how="all").sort_values("data").reset_index(drop=True)
     c["fator_eventos"], ok = 1.0, False
     if len(c) and ticker:
         try:
@@ -789,7 +789,7 @@ def _capital_eua(b: pd.DataFrame | None, ticker: str) -> tuple[pd.DataFrame, boo
             if len(p):
                 e = ev[ev["tipo"] == "acoes"].rename(columns={"data_ex": "data"}) if len(ev) else ev
                 s = p.drop_duplicates("data").set_index("data")["preco"].sort_index()
-                c["fator_eventos"] = capital.ajustar_serie(c["data"], c["circulacao"],
+                c["fator_eventos"] = capital.ajustar_serie(c["data"], c["circulacao"].fillna(c["emitidas"]),
                                                            s.reindex(c["data"], method="ffill").to_numpy(float),
                                                            capital.juntar_eventos(e))
                 ok = True
