@@ -28,6 +28,7 @@ URL_DOC_DIR = {"DFP": f"{cs.BASE}/DOC/DFP/DADOS/", "ITR": f"{cs.BASE}/DOC/ITR/DA
 # preenchidos por ler_doc: data de divulgação (recebimento na CVM) e número de ações por documento
 DISPONIB: dict[tuple, str] = {}   # (cnpj, DT_REFER) -> menor DT_RECEB
 COMPOS: dict[tuple, tuple] = {}   # (cnpj, DT_REFER) -> (ações ON, ações PN) em circulação (sem tesouraria)
+CAPITAL: dict[tuple, tuple] = {}  # (cnpj, DT_REFER ou ano do FRE) -> (ON emitidas, PN emitidas, ON tesouraria, PN tesouraria)
 ENTREGAS: dict[tuple, tuple] = {}  # (cnpj, documento, DT_REFER) -> (primeira DT_RECEB, link do documento)
 SAIDA = cs.SAIDAS / "universo"
 
@@ -152,8 +153,39 @@ def _ler_disponib_e_capital(z, nomes, doc, ano, cnpjs):
         pn = num(pn_i) - num(pn_t)
         for cc, r, a, b in zip(c["c"], c["DT_REFER"], on, pn):
             COMPOS[(cc, str(r)[:10])] = (float(a), float(b))
+        # emitidas e em tesouraria, separadas (série histórica do app); sem a coluna de tesouraria no arquivo = vazio
+        tes = lambda col: num(col) if col else pd.Series(0.0 if on_t else np.nan, index=c.index)
+        for cc, r, *q in zip(c["c"], c["DT_REFER"], num(on_i), num(pn_i), tes(on_t), tes(pn_t)):
+            CAPITAL[(cc, str(r)[:10])] = tuple(float(x) for x in q)
     except Exception as e:  # noqa: BLE001
         print(f"  ! composição do capital {cp[0]}: {e}")
+
+
+def _tesouraria_fre(z, cnpjs: set[str]) -> dict:
+    """Ações em tesouraria (ON, PN) da posição acionária do FRE (item 15.1, linha 'Ações Tesouraria' da própria
+    companhia, sem acionista relacionado), última versão entregue no ano. Empresa sem a linha fica de fora."""
+    arq = [n for n in z.namelist() if "posicao_acionaria" in n.lower() and "classe" not in n.lower()]
+    if not arq:
+        return {}
+    p = pd.read_csv(z.open(arq[0]), sep=";", encoding="latin-1", dtype=str)
+    col = lambda *ps, ex=(): next((x for x in p.columns if all(k in cs.norm(x) for k in ps)
+                                   and not any(k in cs.norm(x) for k in ex)), None)
+    c_cnpj, c_ver, c_pai = col("cnpj", "companhia"), col("versao"), col("id", "relacionado")
+    c_on, c_pn = col("quantidade", "ordinaria"), col("quantidade", "preferencia")
+    if not (c_cnpj and c_on and "Acionista" in p.columns):
+        print(f"  ! FRE posição acionária: colunas inesperadas {list(p.columns)[:12]}")
+        return {}
+    p["c"] = p[c_cnpj].map(cs.so_digitos)
+    p = p[p["c"].isin(cnpjs)].copy()
+    if c_ver:
+        p["_v"] = pd.to_numeric(p[c_ver], errors="coerce").fillna(0)
+        p = p[p["_v"] == p.groupby("c")["_v"].transform("max")]
+    p = p[p["Acionista"].fillna("").map(cs.norm).str.contains("tesouraria")]
+    if c_pai:
+        p = p[p[c_pai].fillna("").str.strip() == ""]
+    num = lambda x: pd.to_numeric(p[x], errors="coerce").fillna(0) if x else pd.Series(0.0, index=p.index)
+    p = p.assign(_on=num(c_on), _pn=num(c_pn)).drop_duplicates("c")
+    return {c: (float(a), float(b)) for c, a, b in zip(p["c"], p["_on"], p["_pn"])}
 
 
 def ler_fre_capital(anos: list[int], cnpjs: set[str]) -> dict:
@@ -176,6 +208,11 @@ def ler_fre_capital(anos: list[int], cnpjs: set[str]) -> dict:
                     print(f"  ! FRE {ano}: arquivo de capital social não encontrado")
                     continue
                 c = pd.read_csv(z.open(arq[0]), sep=";", encoding="latin-1", dtype=str)
+                try:
+                    tes = _tesouraria_fre(z, cnpjs)
+                except Exception as e:  # noqa: BLE001 — sem tesouraria, o capital social segue valendo
+                    print(f"  ! FRE {ano} tesouraria: {e}")
+                    tes = {}
         except Exception as e:  # noqa: BLE001
             print(f"  ! FRE {ano}: {e}")
             continue
@@ -196,7 +233,8 @@ def ler_fre_capital(anos: list[int], cnpjs: set[str]) -> dict:
         for cc, on, pn in zip(c["c"], num(c_on), num(c_pn)):
             if on + pn > 0:
                 out[(cc, ano)] = (float(on), float(pn))
-        print(f"  FRE {ano}: capital social de {len(c)} empresas")
+                CAPITAL[(cc, ano)] = (float(on), float(pn), *tes.get(cc, (np.nan, np.nan)))
+        print(f"  FRE {ano}: capital social de {len(c)} empresas; ações em tesouraria de {len(tes)}")
     return out
 
 
@@ -725,7 +763,7 @@ def rodar(n_anos: int = 10, atualizar_b3: bool = False, limite: int = 0):
         fre = ler_fre_capital(list(range(ano_ini, (anos_compos[0] if anos_compos else ano_ini) + 1)), cnpjs) \
             if ano_ini else {}
         mult = multiplos.calcular(base, pd.concat([univ, excluidas], ignore_index=True), DISPONIB, COMPOS, suc,
-                                  n_anos, fin=fb, fre=fre)
+                                  n_anos, fin=fb, fre=fre, capital=CAPITAL)
         if len(mult):
             mult.to_csv(SAIDA / "multiplos.csv.gz", index=False, compression="gzip")
             print(f"  -> multiplos.csv.gz ({len(mult)} linhas, {mult['cnpj'].nunique()} empresas)")
@@ -746,6 +784,13 @@ def rodar(n_anos: int = 10, atualizar_b3: bool = False, limite: int = 0):
                               columns=["cnpj", "documento", "dt_refer", "dt_receb", "link"])
             en.to_csv(SAIDA / "entregas.csv.gz", index=False, compression="gzip")
             print(f"  -> entregas.csv.gz ({len(en)} documentos, {en['cnpj'].nunique()} empresas)")
+        if multiplos.CAPITAL_SERIE:
+            ca = pd.DataFrame(multiplos.CAPITAL_SERIE).sort_values(["cnpj", "data"]).reset_index(drop=True)
+            Path("saidas/mercado").mkdir(parents=True, exist_ok=True)
+            ca.to_parquet("saidas/mercado/acoes_capital.parquet", index=False, compression="zstd")
+            print(f"  -> mercado/acoes_capital.parquet ({len(ca)} documentos, {ca['cnpj'].nunique()} empresas; "
+                  f"{int(ca['tesouraria'].notna().sum())} com tesouraria; {int((ca['tesouraria'] > 0).sum())} com saldo; "
+                  f"{int((ca['fator_eventos'] != 1).sum())} com fator de evento)")
         if multiplos.DIAG_ACOES:
             da = pd.DataFrame(multiplos.DIAG_ACOES)
             da.to_csv(SAIDA / "diagnostico_acoes.csv.gz", index=False, compression="gzip")

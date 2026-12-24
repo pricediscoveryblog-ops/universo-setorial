@@ -18,6 +18,7 @@ Regras (definidas pelo Artur):
   EV/EBITDA pré-IFRS 16 = (VM + DL s/ arrendamento + minoritários) ÷ EBITDA pré-IFRS 16
 """
 import re
+import sys
 import zipfile
 from bisect import bisect_right
 from pathlib import Path
@@ -27,6 +28,9 @@ import pandas as pd
 import yaml
 
 import coletor_setorial as cs
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "app"))
+import capital as cap  # noqa: E402  (módulo sem Streamlit, compartilhado com o app)
 
 URLS = ["https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_A{ano}.ZIP"]
 SUFIXOS = {b"3": "ON", b"4": "PN", b"5": "PN", b"6": "PN", b"7": "PN", b"8": "PN"}
@@ -288,6 +292,7 @@ def _linha(meta, tipo, d, fund, flu, on, pn, px, raiz, notas_base):
 
 
 DIAG_ACOES: list[dict] = []   # diagnóstico da série de ações (gravado pelo universo)
+CAPITAL_SERIE: list[dict] = []  # ações emitidas e em tesouraria por documento (saidas/mercado/acoes_capital.parquet)
 PRECOS: list[pd.DataFrame] = []     # cotações diárias brutas por papel (gravadas pelo universo em saidas/mercado/)
 EV_BASE: dict = {}             # cnpj -> (datas de divulgação, DL c/ arrend., DL s/ arrend., minoritários), ponto no tempo
 INICIO_DIARIO = pd.Timestamp("2015-01-01")   # início das séries diárias (preço, valor de mercado e EV)
@@ -299,12 +304,12 @@ def montar_serie_acoes(cands, compos: dict, fre: dict) -> list[dict]:
     tl = []
     for (c, k), (on, pn) in compos.items():
         if c in cands:
-            tl.append({"data": pd.Timestamp(k), "on": on, "pn": pn, "fonte": f"ITR/DFP {k}"})
+            tl.append({"data": pd.Timestamp(k), "on": on, "pn": pn, "fonte": f"ITR/DFP {k}", "chave": (c, k)})
     ini = min((e["data"] for e in tl), default=pd.Timestamp.max)
     for (c, ano), (on, pn) in (fre or {}).items():
         d = pd.Timestamp(f"{ano}-06-30")       # FRE retrata o capital por volta do meio do ano
         if c in cands and d < ini:
-            tl.append({"data": d, "on": on, "pn": pn, "fonte": f"FRE {ano}"})
+            tl.append({"data": d, "on": on, "pn": pn, "fonte": f"FRE {ano}", "chave": (c, ano)})
     tl = sorted({e["data"]: e for e in tl}.values(), key=lambda e: e["data"])
     return [e for e in tl if (e["on"] or 0) + (e["pn"] or 0) > 0]
 
@@ -395,6 +400,30 @@ def normalizar_serie_acoes(tl: list[dict], px, raiz: str, pl_em) -> list[dict]:
         if e.get("nota_pn"):
             e["nota"] = "; ".join(x for x in (e["nota_pn"], e["nota"]) if x)
     return tl
+
+
+def serie_capital(cnpj: str, raiz: str, tl: list[dict], capital: dict, eventos: pd.DataFrame) -> list[dict]:
+    """Ações emitidas, em tesouraria e em circulação de cada documento, na mesma escala corrigida do valor de mercado,
+    com o fator que leva a quantidade à base de ações atual (desdobramentos, grupamentos e bonificações).
+    No FRE (anos sem composição do capital no ITR/DFP) a tesouraria vem da posição acionária (item 15.1); sem ela, fica
+    vazia, nunca zero."""
+    out, precos = [], []
+    for e in tl:
+        q = capital.get(e.get("chave"))
+        if q is None:
+            continue
+        on, pn, t_on, t_pn = (x * e["escala"] for x in q)
+        if e.get("nota_pn") and e["pn"] == 0:      # PN informada por engano (ver normalizar_serie_acoes)
+            pn, t_pn = 0.0, 0.0
+        precos.append(e["preco"])
+        out.append({"cnpj": cnpj, "raiz": raiz, "data": e["data"], "fonte": e["fonte"], "emitidas_on": on,
+                    "emitidas_pn": pn, "tesouraria_on": t_on, "tesouraria_pn": t_pn, "emitidas": on + pn,
+                    "tesouraria": t_on + t_pn, "circulacao": on + pn - t_on - t_pn, "nota": e.get("nota") or ""})
+    if out:
+        f = cap.ajustar_serie([x["data"] for x in out], [x["emitidas"] for x in out], precos, eventos)
+        for x, k in zip(out, f):
+            x["fator_eventos"] = float(k)
+    return out
 
 
 def acoes_da_serie(tl: list[dict], dt_fim) -> tuple:
@@ -533,7 +562,8 @@ def _financeiras(fin: pd.DataFrame, raiz_de: dict, acoes_fn, px, disponib: dict 
 
 
 def calcular(base: pd.DataFrame, univ: pd.DataFrame, disponib: dict, compos: dict, suc: dict,
-             n_anos: int = 10, fin: pd.DataFrame | None = None, fre: dict | None = None) -> pd.DataFrame:
+             n_anos: int = 10, fin: pd.DataFrame | None = None, fre: dict | None = None,
+             capital: dict | None = None) -> pd.DataFrame:
     if base.empty:
         return pd.DataFrame()
     b = base.copy()
@@ -575,6 +605,7 @@ def calcular(base: pd.DataFrame, univ: pd.DataFrame, disponib: dict, compos: dic
     EV_BASE.clear()
     DIAG_ACOES.clear()
     SERIE_VM.clear()
+    CAPITAL_SERIE.clear()
 
     def serie_de(cnpj_, raiz_):
         if cnpj_ not in series_acoes:
@@ -666,6 +697,7 @@ def calcular(base: pd.DataFrame, univ: pd.DataFrame, disponib: dict, compos: dic
     # Usa as ações vigentes em cada data: desdobramentos e grupamentos não aparecem como variação, porque o
     # preço cai (ou sobe) e a quantidade muda na mesma proporção. Emissões e recompras aparecem, como devem.
     ini_vm = INICIO_DIARIO
+    ev_preco = {}        # eventos detectados pelo preço, por empresa (completam a lista da B3, que tem lacunas)
     for cnpj, raiz in raiz_de.items():
         tl = series_acoes.get(cnpj)
         if not tl or raiz not in px.por_raiz:
@@ -699,6 +731,7 @@ def calcular(base: pd.DataFrame, univ: pd.DataFrame, disponib: dict, compos: dic
             tol_f = 0.15 if inteiro >= 5 else 0.03
             if abs(np.log(cand / inteiro)) <= tol_f:
                 fator[k] = inteiro if r_ > 1 else 1 / inteiro
+        ev_preco[cnpj] = cap.eventos_por_preco(p_ref)
         cum = np.cumprod(fator)                # fator acumulado de eventos até cada pregão
         datas_tl = [e["data"] for e in tl]
         pos_doc = np.searchsorted(pr.index.to_numpy(), np.array(datas_tl, dtype="datetime64[ns]"), side="right") - 1
@@ -723,6 +756,16 @@ def calcular(base: pd.DataFrame, univ: pd.DataFrame, disponib: dict, compos: dic
             ev_s = np.where(ok_, vm + e_s[kk] + e_n[kk], np.nan)
         SERIE_VM.append(pd.DataFrame({"data": pr.index, "cnpj": cnpj, "raiz": raiz, "valor_mercado": vm,
                                       "ev_com_arrend": ev_c, "ev_sem_arrend": ev_s}))
+    # ---- ações emitidas e em tesouraria ao longo do tempo (não pode derrubar os múltiplos)
+    try:
+        arq = Path("saidas/mercado/proventos.parquet")
+        prov = pd.read_parquet(arq) if arq.exists() else pd.DataFrame()
+        for cnpj, tl in series_acoes.items():
+            raiz = raiz_de.get(cnpj, "")
+            ev = cap.juntar_eventos(cap.eventos_b3(prov, raiz), ev_preco.get(cnpj))
+            CAPITAL_SERIE.extend(serie_capital(cnpj, raiz, tl, capital or {}, ev))
+    except Exception as e:  # noqa: BLE001
+        print(f"  ! ações emitidas e em tesouraria: {type(e).__name__}: {e}")
     out = pd.DataFrame(linhas)
     if len(out):
         out = out.sort_values(["cnpj", "tipo", "data"])
