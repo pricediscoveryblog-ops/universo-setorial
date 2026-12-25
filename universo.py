@@ -31,6 +31,9 @@ COMPOS: dict[tuple, tuple] = {}   # (cnpj, DT_REFER) -> (ações ON, ações PN)
 CAPITAL: dict[tuple, tuple] = {}  # (cnpj, DT_REFER ou ano do FRE) -> (ON emitidas, PN emitidas, ON tesouraria, PN tesouraria)
 ENTREGAS: dict[tuple, tuple] = {}  # (cnpj, documento, DT_REFER) -> (primeira DT_RECEB, link do documento)
 SAIDA = cs.SAIDAS / "universo"
+# tesouraria do FRE acima desta fração do capital é tratada como erro de preenchimento (a regra da CVM limita a 10% das
+# ações em circulação de cada classe): não é descontada e fica vazia na série
+MAX_TESOURARIA_FRE = 0.15
 
 FLUXOS = ["receita", "lucro_bruto", "ebit", "lucro_liquido", "lucro_controladores", "cpv", "da", "impairment", "ebitda",
           "pagamento_arrendamento", "pag_arrend_juros", "pag_arrend_principal", "ebitda_pre_ifrs16",
@@ -191,7 +194,9 @@ def _tesouraria_fre(z, cnpjs: set[str]) -> dict:
 def ler_fre_capital(anos: list[int], cnpjs: set[str]) -> dict:
     """Ações ON/PN do Formulário de Referência (item 17.1, capital social), por empresa e ano de referência.
     Usado nos anos sem composição do capital no ITR/DFP (os pacotes antigos não trazem essa seção).
-    Preferência: capital integralizado > subscrito > emitido; última versão entregue no ano."""
+    Preferência: capital integralizado > subscrito > emitido; última versão entregue no ano.
+    Devolve (cnpj, ano) -> (ON, PN, descontada, PN emitida igual à ON): as ações em tesouraria da posição acionária do mesmo FRE já saem da
+    quantidade, como no ITR/DFP; descontada=False quando o FRE não as informa ou o número não é plausível."""
     out = {}
     for ano in anos:
         nome_zip = f"fre_cia_aberta_{ano}.zip"
@@ -232,8 +237,14 @@ def ler_fre_capital(anos: list[int], cnpjs: set[str]) -> dict:
         num = lambda x: pd.to_numeric(c[x], errors="coerce").fillna(0) if x else pd.Series(0.0, index=c.index)
         for cc, on, pn in zip(c["c"], num(c_on), num(c_pn)):
             if on + pn > 0:
-                out[(cc, ano)] = (float(on), float(pn))
-                CAPITAL[(cc, ano)] = (float(on), float(pn), *tes.get(cc, (np.nan, np.nan)))
+                t_on, t_pn = tes.get(cc, (np.nan, np.nan))
+                if t_on > on or t_pn > pn or (t_on + t_pn) / (on + pn) > MAX_TESOURARIA_FRE:
+                    print(f"  ! FRE {ano} {cc}: tesouraria de {(t_on + t_pn) / (on + pn):.0%} do capital, não considerada")
+                    t_on = t_pn = np.nan
+                ok = bool(np.isfinite(t_on + t_pn))
+                out[(cc, ano)] = (float(on) - (t_on if ok else 0), float(pn) - (t_pn if ok else 0), ok,
+                                  float(on) == float(pn))
+                CAPITAL[(cc, ano)] = (float(on), float(pn), t_on, t_pn)
         print(f"  FRE {ano}: capital social de {len(c)} empresas; ações em tesouraria de {len(tes)}")
     return out
 

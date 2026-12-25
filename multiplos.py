@@ -306,10 +306,11 @@ def montar_serie_acoes(cands, compos: dict, fre: dict) -> list[dict]:
         if c in cands:
             tl.append({"data": pd.Timestamp(k), "on": on, "pn": pn, "fonte": f"ITR/DFP {k}", "chave": (c, k)})
     ini = min((e["data"] for e in tl), default=pd.Timestamp.max)
-    for (c, ano), (on, pn) in (fre or {}).items():
+    for (c, ano), (on, pn, desc, igual) in (fre or {}).items():
         d = pd.Timestamp(f"{ano}-06-30")       # FRE retrata o capital por volta do meio do ano
         if c in cands and d < ini:
-            tl.append({"data": d, "on": on, "pn": pn, "fonte": f"FRE {ano}", "chave": (c, ano)})
+            tl.append({"data": d, "on": on, "pn": pn, "fonte": f"FRE {ano}", "chave": (c, ano), "descontada": desc,
+                       "pn_igual_on": igual})
     tl = sorted({e["data"]: e for e in tl}.values(), key=lambda e: e["data"])
     return [e for e in tl if (e["on"] or 0) + (e["pn"] or 0) > 0]
 
@@ -334,7 +335,7 @@ def normalizar_serie_acoes(tl: list[dict], px, raiz: str, pl_em) -> list[dict]:
         e.setdefault("nota_pn", "")
         if e["pn"] > 0 and not tem_pn_b3:
             sem_pn_antes = i > 0 and all(x["pn"] == 0 for x in tl[:i])
-            if e["pn"] == e["on"] or sem_pn_antes:
+            if e["pn"] == e["on"] or e.get("pn_igual_on") or sem_pn_antes:
                 e["pn"] = 0.0
                 e["nota_pn"] = ("ações PN informadas desconsideradas: a empresa não tem PN na B3 e a quantidade "
                                 "repete a de ON ou surge de repente")
@@ -448,7 +449,8 @@ def acoes_da_serie(tl: list[dict], dt_fim) -> tuple:
     if escolhido is None:
         return None, "sem composição do capital"
     if escolhido["fonte"].startswith("FRE"):
-        nota = f"ações do Formulário de Referência ({escolhido['fonte']}; sem desconto de tesouraria)"
+        nota = f"ações do Formulário de Referência ({escolhido['fonte']}; " + \
+               ("já sem as ações em tesouraria)" if escolhido.get("descontada") else "sem desconto de tesouraria)")
     f = escolhido["escala"]
     notas = "; ".join(x for x in (nota, escolhido.get("nota", "")) if x)
     return (escolhido["on"] * f, escolhido["pn"] * f), notas
@@ -460,8 +462,8 @@ def _acoes_fre(cnpjs, dt_fim, fre):
     for a in (ano, ano + 1, ano - 1):
         for c in cnpjs:
             if (c, a) in fre:
-                return fre[(c, a)], (f"ações do Formulário de Referência {a} (capital social; sem desconto de "
-                                     "tesouraria; aproximação para anos sem composição do capital no ITR/DFP)")
+                return fre[(c, a)][:2], (f"ações do Formulário de Referência {a} (capital social, sem as ações em "
+                                         "tesouraria quando informadas; aproximação para anos sem composição do capital no ITR/DFP)")
     return None, "sem composição do capital"
 
 
