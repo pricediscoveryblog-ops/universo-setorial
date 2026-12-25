@@ -427,6 +427,23 @@ def versao_arquivos(*arqs) -> tuple:
     return tuple(a.stat().st_mtime if a.exists() else 0 for a in arqs)
 
 
+def liberar_memoria() -> None:
+    """Devolve ao sistema a memória já liberada pelo Python (sem isso o Streamlit gratuito conta o pico como uso e
+    derruba o app por limite de memória)."""
+    import ctypes
+    import gc
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:  # noqa: BLE001 — só existe no Linux (glibc)
+        pass
+
+
+@st.cache_resource
+def _versao_em_memoria() -> dict:
+    return {"v": None}
+
+
 # cache_resource (sem cópia por sessão e por execução, como na base americana): a base brasileira com bancos e
 # seguradoras chegou perto do limite de memória do Streamlit gratuito. As abas só filtram a base; as únicas escritas
 # fora daqui são colunas ausentes acrescentadas vazias (idempotentes).
@@ -1565,9 +1582,16 @@ if EUA:
 else:
     carregar_eua.clear()                              # um mercado por vez na memória (Streamlit gratuito)
     try:
-        base, cob, meta, fin, mult, fin_per = carregar(versao_arquivos(*(DADOS / f for f in (
+        _v = versao_arquivos(*(DADOS / f for f in (
             "base.csv.gz", "cobertura.csv", "metadados.json", "financeiras.csv.gz", "multiplos.csv.gz")),
-            DADOS.parent / "mercado" / "acoes_capital.parquet"))
+            DADOS.parent / "mercado" / "acoes_capital.parquet")
+        # dado novo: descarta a base e as séries antigas ANTES de ler as novas (senão as duas versões coexistem na memória)
+        if _versao_em_memoria()["v"] not in (None, _v):
+            carregar.clear()
+            st.cache_data.clear()
+            liberar_memoria()
+        _versao_em_memoria()["v"] = _v
+        base, cob, meta, fin, mult, fin_per = carregar(_v)
     except FileNotFoundError:
         st.error(f"Base não encontrada em {DADOS}. Rode o workflow no modo universo.")
         st.stop()
@@ -4263,6 +4287,5 @@ período anterior − 1, só com as instituições que têm os dois períodos (a
 """)
 
 
-# devolve ao sistema a memória liberada nesta execução (base americana é grande; Streamlit gratuito)
-if EUA:
-    eua.liberar_memoria()
+# devolve ao sistema a memória liberada nesta execução (Streamlit gratuito)
+liberar_memoria()
