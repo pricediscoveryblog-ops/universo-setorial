@@ -110,7 +110,7 @@ def ler_cotacoes(anos: list[int], raizes: set[str], antigos: dict | None = None)
                             u_pr.append(int(ln[108:121]) / 100 / (int(ln[210:217] or b"1") or 1))
                             u_vol.append(int(ln[170:188]) / 100); u_isin.append(ln[230:242].decode().strip())
                             continue
-                        if len(cod) != 5 or cod[4:5] not in SUFIXOS:
+                        if (len(cod) != 5 and cod.decode("latin-1") not in TROCAS) or cod[4:5] not in SUFIXOS:
                             continue
                         fat = int(ln[210:217] or b"1") or 1
                         tk.append(cod.decode())
@@ -292,6 +292,9 @@ def _linha(meta, tipo, d, fund, flu, on, pn, px, raiz, notas_base):
 
 
 DIAG_ACOES: list[dict] = []   # diagnóstico da série de ações (gravado pelo universo)
+# papel novo de uma sucessão societária -> ações novas por antiga (sucessoes.yaml): BDR que substituiu a ação na B3.
+# Só estes BDRs são lidos do COTAHIST; 1 BDR = 1 ação da companhia atual
+TROCAS: dict[str, float] = {}
 CAPITAL_SERIE: list[dict] = []  # ações emitidas e em tesouraria por documento (saidas/mercado/acoes_capital.parquet)
 PRECOS: list[pd.DataFrame] = []     # cotações diárias brutas por papel (gravadas pelo universo em saidas/mercado/)
 EV_BASE: dict = {}             # cnpj -> (datas de divulgação, DL c/ arrend., DL s/ arrend., minoritários), ponto no tempo
@@ -699,6 +702,7 @@ def calcular(base: pd.DataFrame, univ: pd.DataFrame, disponib: dict, compos: dic
     # Usa as ações vigentes em cada data: desdobramentos e grupamentos não aparecem como variação, porque o
     # preço cai (ou sobe) e a quantidade muda na mesma proporção. Emissões e recompras aparecem, como devem.
     ini_vm = INICIO_DIARIO
+    ev_troca = {}        # troca de papel com relação oficial (TROCAS)
     ev_preco = {}        # eventos detectados pelo preço, por empresa (completam a lista da B3, que tem lacunas)
     for cnpj, raiz in raiz_de.items():
         tl = series_acoes.get(cnpj)
@@ -734,6 +738,13 @@ def calcular(base: pd.DataFrame, univ: pd.DataFrame, disponib: dict, compos: dic
             if abs(np.log(cand / inteiro)) <= tol_f:
                 fator[k] = inteiro if r_ > 1 else 1 / inteiro
         ev_preco[cnpj] = cap.eventos_por_preco(p_ref)
+        # troca de papel com relação conhecida (JBSS3 -> JBSS32): vale a relação oficial, não a estimada pelo preço
+        for t, novas in TROCAS.items():
+            dias_t = d_px.loc[d_px["ticker"] == t, "data"]
+            if len(dias_t) and dias_t.min() > pr.index[0]:
+                k = pr.index.get_loc(dias_t.min())
+                fator[k] = 1 / novas
+                ev_troca[cnpj] = pd.DataFrame({"data": [pr.index[k]], "fator": [novas]})
         cum = np.cumprod(fator)                # fator acumulado de eventos até cada pregão
         datas_tl = [e["data"] for e in tl]
         pos_doc = np.searchsorted(pr.index.to_numpy(), np.array(datas_tl, dtype="datetime64[ns]"), side="right") - 1
@@ -764,7 +775,8 @@ def calcular(base: pd.DataFrame, univ: pd.DataFrame, disponib: dict, compos: dic
         prov = pd.read_parquet(arq) if arq.exists() else pd.DataFrame()
         for cnpj, tl in series_acoes.items():
             raiz = raiz_de.get(cnpj, "")
-            ev = cap.juntar_eventos(cap.eventos_b3(prov, raiz), ev_preco.get(cnpj))
+            oficiais = [x for x in (cap.eventos_b3(prov, raiz), ev_troca.get(cnpj)) if x is not None and len(x)]
+            ev = cap.juntar_eventos(pd.concat(oficiais) if oficiais else None, ev_preco.get(cnpj))
             CAPITAL_SERIE.extend(serie_capital(cnpj, raiz, tl, capital or {}, ev))
     except Exception as e:  # noqa: BLE001
         print(f"  ! ações emitidas e em tesouraria: {type(e).__name__}: {e}")

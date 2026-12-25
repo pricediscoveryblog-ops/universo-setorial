@@ -1,5 +1,20 @@
 # sucessoes.yaml — emenda séries de empresas que mudaram de CNPJ (reorganização, redomiciliação)
-# Formato:  "CNPJ atual": ["CNPJ anterior", ...]   (só dígitos ou formatado, tanto faz)
-# Nos exercícios que o CNPJ atual não cobre, o universo usa os dados do anterior e marca na cobertura.
+#
+# Formato simples:   "CNPJ atual": ["CNPJ anterior", ...]
+#   Nos períodos que o CNPJ atual não cobre, o universo usa os dados do anterior.
+#
+# Formato com data:  quando o CNPJ atual já entregava documentos antes da troca (holding ainda sem a operação)
+#   "CNPJ atual":
+#     anteriores: ["CNPJ anterior"]
+#     desde: "AAAA-MM-DD"        # 1ª data-base do CNPJ atual com a operação; antes dela vale só o anterior, e a partir
+#                                # dela só o atual (números, quantidade de ações e data de entrega)
+#     ticker: "XXXX32"           # papel que passou a negociar, se for BDR (sem isto, BDRs não são lidos da B3)
+#     acoes_novas_por_antiga: 0.5  # relação de troca (0.5 = 2 ações antigas por 1 papel novo)
 
-"49115815000105": ["02916265000160"]   # JBS N.V. (JBSS32) <- JBS S.A. (JBSS3) — CNPJ anterior a confirmar
+# JBS N.V. (JBSS32) <- JBS S.A. (JBSS3). Último pregão da JBSS3 em 06/06/2025; 2 ações da S.A. = 1 BDR = 1 ação classe A
+# da N.V. (B3, Ofício Circular 004/2025-VPE). A S.A. segue entregando ITR à CVM, com 2,2 bi de ações.
+"49115815000105":
+  anteriores: ["02916265000160"]
+  desde: "2025-06-30"
+  ticker: "JBSS32"
+  acoes_novas_por_antiga: 0.5

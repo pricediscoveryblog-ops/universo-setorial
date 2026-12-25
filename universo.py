@@ -599,6 +599,43 @@ def montar_empresa(snaps: list[dict], n_anos: int, construcao: bool = False,
     return linhas, aud, info
 
 
+# --------------------------------------------------------------------- sucessões societárias
+def ler_sucessoes(bruto: dict) -> tuple[dict, dict]:
+    """(CNPJ atual -> anteriores, CNPJ atual -> regra {desde, ticker, acoes_novas_por_antiga}) de sucessoes.yaml."""
+    suc, regras = {}, {}
+    for k, v in bruto.items():
+        k = cs.so_digitos(k)
+        if isinstance(v, dict):
+            regras[k] = {x: v[x] for x in ("desde", "ticker", "acoes_novas_por_antiga") if v.get(x)}
+            v = v.get("anteriores")
+        suc[k] = [cs.so_digitos(x) for x in (v or [])]
+    return suc, regras
+
+
+def separar_sucessoes(suc: dict, regras: dict, snaps: dict, *por_data: dict) -> None:
+    """Deixa um só CNPJ por data-base em cada sucessão. Com `desde`: antes dessa data vale o anterior; dela em diante,
+    o atual. Sem `desde`: vale o atual sempre que ele tem o documento. por_data: dicionários com chave (cnpj, data)."""
+    def ref(s):                                  # data-base do documento (o comparativo é do ano seguinte)
+        d = pd.Timestamp(s["dt_fim"])
+        return d + pd.DateOffset(years=1) if s["tipo"] == "reapresentado" else d
+    for atual, ants in suc.items():
+        desde = regras.get(atual, {}).get("desde")
+        if desde:
+            corte = pd.Timestamp(str(desde))
+            snaps[atual] = [s for s in snaps.get(atual, []) if ref(s) >= corte]
+            for a in ants:
+                snaps[a] = [s for s in snaps.get(a, []) if ref(s) < corte]
+        for dic in por_data:
+            for c, k in [x for x in dic if x[0] == atual or x[0] in ants]:
+                d = pd.Timestamp(f"{k}-06-30") if isinstance(k, int) else pd.Timestamp(str(k))
+                if desde:
+                    fora = (d < corte) if c == atual else (d >= corte)
+                else:
+                    fora = c != atual and (atual, k) in dic
+                if fora:
+                    del dic[(c, k)]
+
+
 # --------------------------------------------------------------------- rodar
 def rodar(n_anos: int = 10, atualizar_b3: bool = False, limite: int = 0):
     cs.CACHE.mkdir(parents=True, exist_ok=True)
@@ -638,10 +675,9 @@ def rodar(n_anos: int = 10, atualizar_b3: bool = False, limite: int = 0):
     fin_cnpjs = set(excluidas["cnpj_cvm"])
 
     # sucessões societárias: CNPJ atual <- CNPJs anteriores (sucessoes.yaml)
-    suc = {}
+    suc, regras_suc = {}, {}
     if Path("sucessoes.yaml").exists():
-        bruto_suc = yaml.safe_load(open("sucessoes.yaml", encoding="utf-8")) or {}
-        suc = {cs.so_digitos(k): [cs.so_digitos(x) for x in (v or [])] for k, v in bruto_suc.items()}
+        suc, regras_suc = ler_sucessoes(yaml.safe_load(open("sucessoes.yaml", encoding="utf-8")) or {})
     anteriores = {a for lst in suc.values() for a in lst}
     cnpjs = set(univ["cnpj_cvm"]) | anteriores | fin_cnpjs
     estrutura_fin = []  # demonstrações completas de bancos e seguradoras (para mapear o plano de contas)
@@ -690,6 +726,7 @@ def rodar(n_anos: int = 10, atualizar_b3: bool = False, limite: int = 0):
             del bruto
             gc.collect()
 
+    separar_sucessoes(suc, regras_suc, snaps, DISPONIB, COMPOS, CAPITAL)
     linhas, aud, cob, diag, diag_elet = [], [], [], [], []
     ident = univ.set_index("cnpj_cvm")
     for cnpj in sorted(set(univ["cnpj_cvm"])):
@@ -773,6 +810,9 @@ def rodar(n_anos: int = 10, atualizar_b3: bool = False, limite: int = 0):
         ano_ini = int(base["exercicio"].min()) if len(base) else 0
         fre = ler_fre_capital(list(range(ano_ini, (anos_compos[0] if anos_compos else ano_ini) + 1)), cnpjs) \
             if ano_ini else {}
+        multiplos.TROCAS.clear()
+        multiplos.TROCAS.update({str(r["ticker"]).strip().upper(): float(r.get("acoes_novas_por_antiga", 1))
+                                 for r in regras_suc.values() if r.get("ticker")})
         mult = multiplos.calcular(base, pd.concat([univ, excluidas], ignore_index=True), DISPONIB, COMPOS, suc,
                                   n_anos, fin=fb, fre=fre, capital=CAPITAL)
         if len(mult):
