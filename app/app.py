@@ -4208,7 +4208,8 @@ shoppings, imóveis, holdings e demais empresas do setor "Financeiro" da B3 est�
 
 **Ações emitidas e em tesouraria.** Composição do capital do ITR/DFP (CVM), que existe em dados abertos desde 2020;
 antes disso, uma foto por ano do Formulário de Referência: emitidas = capital social integralizado (item 17.1) e
-tesouraria = linha "Ações Tesouraria" da posição acionária (item 15.1), sem a qual fica vazia (nunca zero). Em
+tesouraria = linha "Ações Tesouraria" da posição acionária (item 15.1), sem a qual fica vazia (nunca zero). Também fica
+vazia quando passa de 15% do capital (a regra da CVM limita a 10% por classe; provável erro no documento, ex.: Movida). Em
 circulação = emitidas − tesouraria (não é o free float). Quantidade informada em milhares ou com erro de escala é
 corrigida pela mesma regra do valor de mercado, com nota. Os indicadores do setor, do ranking e do download trazem a
 quantidade como informada na data; a seção da aba Empresa também a leva à base de ações de hoje. Eventos: lista da B3;
@@ -4216,7 +4217,8 @@ o que falta nela, pelo salto do preço num pregão ou por mudança exata de prop
 confirmado pela quantidade informada (cálculo próprio). Bonificação pequena que a B3 não lista aparece como emissão.
 
 **Múltiplos de mercado (aba Empresa).** Preço de fechamento da série histórica da B3 (COTAHIST), sem ajuste
-por eventos corporativos, × ações em circulação (composição do capital do ITR/DFP, sem tesouraria), somando
+por eventos corporativos, × ações em circulação (emitidas − tesouraria: composição do capital do ITR/DFP e, de 2015 a 2019,
+Form. de Referência, itens 17.1 e 15.1; tesouraria do FRE acima de 15% do capital é tratada como erro e não é descontada), somando
 todas as classes. Classe sem negócio na data: último preço negociado; classe que nunca negociou: preço da outra
 classe (indicado nas notas). Trimestral = ponto no tempo (último documento divulgado até a data, lucro e
 EBITDA dos 12 meses); anual = preço do fim do exercício com os números do exercício.
