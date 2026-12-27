@@ -334,6 +334,10 @@ IDENT = ["empresa", "ticker", "setor", "subsetor", "segmento", "cnpj", "tipo", "
 st.set_page_config(page_title="Price Discovery Scanning " + ("USA" if globals().get("MERCADO_FIXO") == "EUA" else "BR"),
                    page_icon="📊", layout="wide")
 
+# ------------------------------------------------------------------ login (lista de e-mails nos Secrets; app/acesso.py)
+from acesso import exigir_login  # noqa: E402
+exigir_login("Price Discovery Scanning " + ("USA" if globals().get("MERCADO_FIXO") == "EUA" else "BR"))
+
 # ------------------------------------------------------------------ mercado: Brasil / EUA
 # No modo EUA o app carrega a base americana (coletor-eua, dados da SEC; módulo app/eua.py) no lugar da brasileira
 # e roda as MESMAS abas. Abas e seções que dependem de dados só brasileiros (altas e baixas, calendário da CVM — nos EUA
