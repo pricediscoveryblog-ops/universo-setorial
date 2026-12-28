@@ -1,8 +1,8 @@
 {
-  "gerado_em": "2026-12-26T08:44",
+  "gerado_em": "2026-12-28T16:49",
   "empresas": 384,
   "empresas_com_dados": 377,
-  "linhas": 30776,
+  "linhas": 30779,
   "janela_anos": 10,
   "fontes": [
     "CVM Dados Abertos DFP/ITR",
