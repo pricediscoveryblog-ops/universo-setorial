@@ -465,6 +465,9 @@ RX_VNR_EXC = re.compile(r"setorial|disponive|venda|receb|baixa|perda|amortiza|it
 # PIS/COFINS diferidos sobre a receita do ativo de contrato (não-caixa; o Δ do ativo sai pelo valor bruto)
 RX_PIS_DIF = re.compile(r"(?:pis|cofins|tributos indiretos).{0,30}diferid")
 RX_EQUIV = re.compile(r"equivalencia patrimonial")
+# dividendos/JCP/lucros recebidos de investidas no bloco de investimento da DFC (6.02)
+RX_DIV_RECEB = re.compile(r"dividend|capital proprio|\bjs?cp\b|(?:receb|distribui).{0,30}\blucros?\b|\blucros?\b.{0,30}(?:receb|distribui)")
+RX_DIV_RECEB_EXC = re.compile(r"aplicac|titulos|valores mobiliarios|\bpag[oa]s?\b|pagamento")
 RX_PARTICIP = re.compile(r"participac|coligad|controlad|joint")
 # Δ operacional do ativo de contrato pela DFC (ajustes não-caixa + variação no capital de giro): exclui a
 # consolidação de SPEs compradas, que entra no Δ do balanço
@@ -578,16 +581,25 @@ def calcular(sub: pd.DataFrame, aud: list, ctx: dict) -> dict:
     gw = topo(intg[intg["DESC"].str.contains(RX_GOODWILL) & ~intg["DESC"].str.contains(RX_GOODWILL_EXC)])
     registrar(gw, "goodwill")
     m["goodwill"] = gw["VL"].sum() if len(gw) else 0.0
-    # Participações societárias (coligadas, controladas em conjunto e outras) no BPA: conta 1.02.02.01; sem ela,
-    # subcontas de Investimentos com participação/coligada no nome. Fora propriedades para investimento. O app desconta
-    # do EV no EV/EBITDA sem equivalência patrimonial. Sem linha identificada = 0.
-    part = sub[(sub["DEMO"] == "BPA") & (sub["CD_CONTA"] == "1.02.02.01")
-               & ~sub["DESC"].str.contains("propriedade")]
+    # Participações societárias (coligadas, controladas em conjunto e outras) no BPA, em ordem: conta 1.02.02.01;
+    # subcontas de Investimentos com participação/coligada no nome; e, quando a empresa só informa o total de
+    # Investimentos (1.02.02) com as subcontas zeradas (ex.: EZTEC, Vale) e tem equivalência na DRE, o total menos
+    # propriedades para investimento. O app desconta o saldo do EV no EV/EBITDA sem equivalência. Sem linha = 0.
+    iv = sub[(sub["DEMO"] == "BPA") & sub["CD_CONTA"].str.match(r"^1\.02\.02(?:\.|$)")]
+    prop = iv["DESC"].str.contains("propriedade")
+    part = iv[(iv["CD_CONTA"] == "1.02.02.01") & ~prop & (iv["VL"] != 0)]
     if part.empty:
-        iv = sub[(sub["DEMO"] == "BPA") & sub["CD_CONTA"].str.match(r"^1\.02\.02\.")]
-        part = topo(iv[iv["DESC"].str.contains(RX_PARTICIP) & ~iv["DESC"].str.contains("propriedade")])
+        part = topo(iv[(iv["CD_CONTA"] != "1.02.02") & iv["DESC"].str.contains(RX_PARTICIP) & ~prop & (iv["VL"] != 0)])
     registrar(part, "participacoes_societarias")
     m["investimentos_coligadas"] = float(part["VL"].sum()) if len(part) else 0.0
+    if part.empty:
+        eqv = sub[(sub["DEMO"] == "DRE") & sub["CD_CONTA"].str.match(r"^3\.04\.") & sub["DESC"].str.contains(RX_EQUIV)]
+        tot = iv[iv["CD_CONTA"] == "1.02.02"]
+        saldo = tot["VL"].sum() - topo(iv[prop])["VL"].sum()
+        if (eqv["VL"] != 0).any() and saldo > 0:
+            m["investimentos_coligadas"] = float(saldo)
+            registrar(tot, "participacoes_societarias:total_investimentos")
+            notas.append("participações societárias pelo total de Investimentos (subcontas não informadas)")
     m["emprestimos_financiamentos"] = np.nansum([conta(sub, "BPP", "2.01.04"),
                                                  conta(sub, "BPP", "2.02.01")])
 
@@ -856,6 +868,16 @@ def calcular(sub: pd.DataFrame, aud: list, ctx: dict) -> dict:
         m["fco_juros_no_fco"] = float(jd.loc[jd["classe"] == "juros", "VL"].sum())
         m["fco_div_no_fco"] = float(jd.loc[jd["classe"] == "dividendos", "VL"].sum())
     m["fco"] = m["fco_reportado"] - m["fco_juros_no_fco"] - m["fco_div_no_fco"]
+    # Dividendos, JCP e lucros recebidos de investidas (entrada de caixa, positivo): linhas do operacional já
+    # classificadas acima + bloco de investimento (6.02). O app soma ao EBITDA sem equivalência no EV/EBITDA.
+    if dfc.empty:
+        m["dividendos_recebidos"] = np.nan
+    else:
+        dr = dfc[dfc["CD_CONTA"].str.startswith("6.02.") & (dfc["VL"] > 0)]
+        dr = topo(dr[dr["DESC"].str.contains(RX_DIV_RECEB) & ~dr["DESC"].str.contains(RX_DIV_RECEB_EXC)])
+        dr = pd.concat([jd[(jd["classe"] == "dividendos") & (jd["VL"] > 0)], dr])
+        registrar(dr, "dividendos_recebidos")
+        m["dividendos_recebidos"] = float(dr["VL"].sum()) if len(dr) else 0.0
     # FCL (definição própria) = FCO comparável − capex orgânico líquido − arrendamento pago, contado uma vez:
     # o pago fora do FCO + os juros de arrendamento retirados do FCO acima
     pag_fora_fco = 0.0

@@ -47,7 +47,7 @@ FLUXOS = ["receita", "lucro_bruto", "ebit", "lucro_liquido", "lucro_controladore
           "receita_construcao", "custo_construcao", "margem_construcao_dfc",
           # setor elétrico (eletricas.yaml): custo de implantação, VNR e variação dos saldos de concessão no período
           "custo_implantacao", "custo_implant_om", "vnr_atualizacao", "var_ativo_concessao", "var_ativo_fin_concessao",
-          "var_bonificacao", "pis_cofins_diferidos", "equivalencia_patrimonial", "var_ativo_concessao_dfc",
+          "var_bonificacao", "pis_cofins_diferidos", "equivalencia_patrimonial", "dividendos_recebidos", "var_ativo_concessao_dfc",
           *cs.REPORTADOS.values()]
 # Segmentos B3 de concessões do modelo do intangível (sem ativo financeiro da concessão): a construção sai da
 # receita, do CPV e dos lucros (cs.ajustar_construcao). Energia elétrica fica de fora (transmissão = ativo de
