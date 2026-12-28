@@ -465,6 +465,7 @@ RX_VNR_EXC = re.compile(r"setorial|disponive|venda|receb|baixa|perda|amortiza|it
 # PIS/COFINS diferidos sobre a receita do ativo de contrato (não-caixa; o Δ do ativo sai pelo valor bruto)
 RX_PIS_DIF = re.compile(r"(?:pis|cofins|tributos indiretos).{0,30}diferid")
 RX_EQUIV = re.compile(r"equivalencia patrimonial")
+RX_PARTICIP = re.compile(r"participac|coligad|controlad|joint")
 # Δ operacional do ativo de contrato pela DFC (ajustes não-caixa + variação no capital de giro): exclui a
 # consolidação de SPEs compradas, que entra no Δ do balanço
 RX_AC_DFC = re.compile(r"ativos? (?:de|do) contrat|ativos? contratua|ativos? (?:da|de) concess|concess.{0,25}\(ativo|"
@@ -577,6 +578,16 @@ def calcular(sub: pd.DataFrame, aud: list, ctx: dict) -> dict:
     gw = topo(intg[intg["DESC"].str.contains(RX_GOODWILL) & ~intg["DESC"].str.contains(RX_GOODWILL_EXC)])
     registrar(gw, "goodwill")
     m["goodwill"] = gw["VL"].sum() if len(gw) else 0.0
+    # Participações societárias (coligadas, controladas em conjunto e outras) no BPA: conta 1.02.02.01; sem ela,
+    # subcontas de Investimentos com participação/coligada no nome. Fora propriedades para investimento. O app desconta
+    # do EV no EV/EBITDA sem equivalência patrimonial. Sem linha identificada = 0.
+    part = sub[(sub["DEMO"] == "BPA") & (sub["CD_CONTA"] == "1.02.02.01")
+               & ~sub["DESC"].str.contains("propriedade")]
+    if part.empty:
+        iv = sub[(sub["DEMO"] == "BPA") & sub["CD_CONTA"].str.match(r"^1\.02\.02\.")]
+        part = topo(iv[iv["DESC"].str.contains(RX_PARTICIP) & ~iv["DESC"].str.contains("propriedade")])
+    registrar(part, "participacoes_societarias")
+    m["investimentos_coligadas"] = float(part["VL"].sum()) if len(part) else 0.0
     m["emprestimos_financiamentos"] = np.nansum([conta(sub, "BPP", "2.01.04"),
                                                  conta(sub, "BPP", "2.02.01")])
 
