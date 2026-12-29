@@ -273,7 +273,7 @@ AGREG = {"margem_bruta": ("lucro_bruto", "receita"), "margem_ebit": ("ebit", "re
 # bases dos índices de cobertura (não aparecem como métrica; usadas no agregado do setor)
 AUX_COB = ["desp_fin_liquida", "ebitda_menos_ir", "caixa_servico_divida", "caixa_servico_pos_capex", "ebitda_ir_capex",
            "servico_divida_c_arrend", "caixa_servico_ajustado", "lucro_base_payout"]
-AGREG_DEN_POS = {"cob_ebit_res_fin", "cob_juros_caixa", "dscr_ebitda", "dscr_pos_capex", "dscr_capex_arrend_den",
+AGREG_DEN_POS = {"div_receb_equiv", "cob_ebit_res_fin", "cob_juros_caixa", "dscr_ebitda", "dscr_pos_capex", "dscr_capex_arrend_den",
                  "dscr_ebitda_arrend_den", "dscr_ebitda_ajustado", "div_liq_ebitda_ajustado", "payout_ll",
                  "roe_ctrl"}
 PADRAO = ["receita", "ebitda", "margem_ebitda", "lucro_liquido", "div_liq_ebitda_ifrs16", "capex_organico"]
@@ -366,6 +366,48 @@ if EUA:
     eua.ajustar_metricas(METRICAS, AGREG)
     ROT = {k: v[0] for k, v in METRICAS.items()}
 
+# Critério de EBIT e EBITDA no Brasil (dez/2026, preparação para o CPC 51/IFRS 18): o padrão é SEM equivalência
+# patrimonial em toda a série; o critério anterior (EBIT da DRE 3.05, com equivalência) fica no grupo COM_EQUIV.
+# Quem tira a equivalência é sem_equivalencia() (base) e mult_sem_equivalencia() (múltiplos), na carga.
+COM_EQUIV = "Coligadas e equivalência"
+if not EUA:
+    for _k, _r in (("ebit", "EBIT (s/ equivalência)"), ("ebitda", "EBITDA IFRS 16 (s/ equivalência)"),
+                   ("ebitda_pre_ifrs16", "EBITDA pré-IFRS 16 (s/ equivalência)")):
+        METRICAS[_k] = (_r, *METRICAS[_k][1:])
+    METRICAS.update({
+        "equivalencia_patrimonial": ("Equivalência patrimonial (DRE)", "mm", COM_EQUIV),
+        "dividendos_recebidos": ("Dividendos e JCP recebidos de investidas (DFC)", "mm", COM_EQUIV),
+        "div_receb_equiv": ("Dividendos recebidos ÷ equivalência", "pct", COM_EQUIV),
+        "investimentos_coligadas": ("Participações societárias (saldo contábil)", "mm", COM_EQUIV),
+        "ebitda_c_div": ("EBITDA IFRS 16 s/ equivalência + dividendos recebidos", "mm", COM_EQUIV),
+        "ebit_c_equiv": ("EBIT com equivalência", "mm", COM_EQUIV),
+        "ebitda_c_equiv": ("EBITDA IFRS 16 com equivalência", "mm", COM_EQUIV),
+        "ebitda_pre_ifrs16_c_equiv": ("EBITDA pré-IFRS 16 com equivalência", "mm", COM_EQUIV),
+        "margem_ebit_c_equiv": ("Margem EBIT com equivalência", "pct", COM_EQUIV),
+        "margem_ebitda_c_equiv": ("Margem EBITDA (IFRS 16) com equivalência", "pct", COM_EQUIV),
+        "margem_ebitda_pre_ifrs16_c_equiv": ("Margem EBITDA pré-IFRS 16 com equivalência", "pct", COM_EQUIV),
+        "div_liq_ebitda_ifrs16_c_equiv": ("DL c/ arrend. / EBITDA IFRS 16 com equivalência", "x", COM_EQUIV),
+        "div_liq_ebitda_pre_ifrs16_c_equiv": ("DL s/ arrend. / EBITDA pré-IFRS 16 com equivalência", "x", COM_EQUIV),
+        # grupo Mercado: na aba Empresa são séries diárias, não fundamentos em degrau
+        "ev_ebitda_ifrs16_c_equiv": ("EV/EBITDA IFRS 16 com equivalência", "x", "Mercado"),
+        "ev_ebitda_pre_ifrs16_c_equiv": ("EV/EBITDA pré-IFRS 16 com equivalência", "x", "Mercado"),
+        "ev_ebitda_ifrs16_vc": ("EV ex-coligadas (contábil)/EBITDA IFRS 16", "x", "Mercado"),
+        "ev_ebitda_pre_ifrs16_vc": ("EV ex-coligadas (contábil)/EBITDA pré-IFRS 16", "x", "Mercado"),
+    })
+    AGREG.update({
+        "margem_ebit_c_equiv": ("ebit_c_equiv", "receita"), "margem_ebitda_c_equiv": ("ebitda_c_equiv", "receita"),
+        "margem_ebitda_pre_ifrs16_c_equiv": ("ebitda_pre_ifrs16_c_equiv", "receita"),
+        "div_liq_ebitda_ifrs16_c_equiv": ("div_liq_com_arrend", "ebitda_c_equiv"),
+        "div_liq_ebitda_pre_ifrs16_c_equiv": ("div_liq_sem_arrend", "ebitda_pre_ifrs16_c_equiv"),
+        # padrão: EV cheio ÷ (EBITDA s/ equivalência + dividendos recebidos), já em AGREG; variante contábil:
+        "ev_ebitda_ifrs16_vc": ("ev_op_com_arrend", "m_ebitda_s_equiv_12m"),
+        "ev_ebitda_pre_ifrs16_vc": ("ev_op_sem_arrend", "m_ebitda_pre_s_equiv_12m"),
+        "div_receb_equiv": ("dividendos_recebidos", "equivalencia_patrimonial"),
+        "ev_ebitda_ifrs16_c_equiv": ("ev_com_arrend", "m_ebitda_c_equiv_12m"),
+        "ev_ebitda_pre_ifrs16_c_equiv": ("ev_sem_arrend", "m_ebitda_pre_c_equiv_12m"),
+    })
+    ROT = {k: v[0] for k, v in METRICAS.items()}
+
 
 # ------------------------------------------------------------------ dados
 def macro_mod():
@@ -456,12 +498,105 @@ def carregar(versao: tuple = ()):
     base = pd.read_csv(DADOS / "base.csv.gz", low_memory=False)
     base["dt_fim"] = pd.to_datetime(base["dt_fim"], errors="coerce")
     base["cnpj"] = base["cnpj"].astype(str).str.zfill(14)
-    base = calc_roic(enriquecer(base))
+    base = calc_roic(enriquecer(sem_equivalencia(base)))
     base["financeira"] = False          # marca do universo (bancos e seguradoras vêm de fin_lin com True)
     base = base.copy()                  # desfragmenta (milhares de colunas inseridas uma a uma): menos memória por cópia
     cob = pd.read_csv(DADOS / "cobertura.csv") if (DADOS / "cobertura.csv").exists() else pd.DataFrame()
     meta = pd.read_json(DADOS / "metadados.json", typ="series") if (DADOS / "metadados.json").exists() else None
     return _carregar_resto(base, cob, meta)
+
+
+def sem_equivalencia(b: pd.DataFrame) -> pd.DataFrame:
+    """EBIT e EBITDA sem equivalência patrimonial em toda a série (Brasil). O coletor grava o EBIT da DRE (3.05), que
+    inclui a equivalência (3.04.06); aqui ela sai do EBIT, dos EBITDAs e de tudo o que deriva deles (margens,
+    alavancagem e cobertura). Os valores anteriores ficam nas colunas *_c_equiv. O EBITDA ajustado das elétricas já
+    vem do coletor sem equivalência, e os valores 'reportados' das concessões não mudam."""
+    if "ebitda_c_equiv" in b.columns:
+        return b
+    nada = pd.Series(np.nan, index=b.index)
+    num = lambda c: pd.to_numeric(b[c], errors="coerce") if c in b.columns else nada
+    eq = num("equivalencia_patrimonial").fillna(0.0)
+    novas = {k + "_c_equiv": num(k) for k in ("ebit", "ebitda", "ebitda_pre_ifrs16", "margem_ebitda",
+                                              "margem_ebitda_pre_ifrs16", "div_liq_ebitda_ifrs16",
+                                              "div_liq_ebitda_pre_ifrs16")}
+    rec = num("receita")
+    novas["margem_ebit_c_equiv"] = novas["ebit_c_equiv"] / rec.where(rec != 0)
+    if "investimentos_coligadas" not in b.columns:      # base gerada antes de o coletor capturar o saldo
+        novas["investimentos_coligadas"] = nada
+    for c in ("ebit", "ebitda", "ebitda_pre_ifrs16", "ebitda_menos_ir", "caixa_servico_divida",
+              "caixa_servico_pos_capex", "ebitda_ir_capex"):
+        if c in b.columns:
+            b[c] = num(c) - eq
+    # razões do coletor (cs.derivadas), refeitas só onde há equivalência; vazias onde já eram vazias
+    com = eq != 0
+    razoes = {"margem_ebitda": ("ebitda", "receita", False), "margem_ebitda_pre_ifrs16": ("ebitda_pre_ifrs16", "receita", False),
+              "div_liq_ebitda_ifrs16": ("div_liq_com_arrend", "ebitda", False),
+              "div_liq_ebitda_pre_ifrs16": ("div_liq_sem_arrend", "ebitda_pre_ifrs16", False),
+              "cob_ebit_res_fin": ("ebit", "desp_fin_liquida", True),
+              "cob_juros_caixa": ("caixa_servico_divida", "juros_pagos", True),
+              "dscr_ebitda": ("caixa_servico_divida", "servico_divida_pago", True),
+              "dscr_pos_capex": ("caixa_servico_pos_capex", "servico_divida_pago", True),
+              "dscr_capex_arrend_den": ("ebitda_ir_capex", "servico_divida_c_arrend", True),
+              "dscr_ebitda_arrend_den": ("ebitda_menos_ir", "servico_divida_c_arrend", True)}
+    for k, (n, d, so_pos) in razoes.items():
+        if k in b.columns:
+            den = num(d)
+            nova = num(n) / den.where(den > 0 if so_pos else den != 0)
+            b[k] = num(k).where(~com | num(k).isna(), nova)
+    # dividendos recebidos: somados ao EBITDA só no EV/EBITDA; aqui para consulta e para a seção de coligadas
+    if "dividendos_recebidos" not in b.columns:
+        novas["dividendos_recebidos"] = nada
+    dr = num("dividendos_recebidos")
+    if "dividendos_recebidos" in b.columns:
+        # soma de 12 meses negativa = a linha da DFC mudou de nome entre documentos: não disponível
+        dr = dr.where(~((b["tipo"] == "ltm") & (dr < 0)))
+        b["dividendos_recebidos"] = dr
+    novas["div_receb_equiv"] = dr / eq.where(eq > 0)
+    novas["ebitda_c_div"] = num("ebitda") + dr.fillna(0.0)
+    return pd.concat([b, pd.DataFrame(novas, index=b.index)], axis=1)
+
+
+def mult_sem_equivalencia(m: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
+    """EV/EBITDA no Brasil (critério do Artur, dez/2026):
+    - padrão: EV cheio ÷ (EBITDA 12m − equivalência + dividendos/JCP recebidos de investidas);
+    - *_vc: (EV − saldo contábil das participações) ÷ EBITDA sem equivalência e sem dividendos;
+    - *_c_equiv: critério anterior, EV cheio ÷ EBITDA com equivalência.
+    A linha da base é achada pelo período do balanço (periodo_base) e conferida pelo EBITDA; sem correspondência, os
+    múltiplos novos ficam vazios."""
+    for c in ("ebitda_12m", "ebitda_pre_ifrs16_12m", "ev_ebitda_ifrs16", "ev_ebitda_pre_ifrs16"):
+        m[c + "_c_equiv"] = m[c]
+    x = b[["cnpj", "tipo", "periodo", "ebitda_c_equiv", "equivalencia_patrimonial", "investimentos_coligadas",
+           "dividendos_recebidos"]].copy()
+    x["periodo"] = x["periodo"].astype(str).str.replace("LTM ", "", regex=False)
+    x = x.drop_duplicates(["cnpj", "tipo", "periodo"]).set_index(["cnpj", "tipo", "periodo"])
+    per = m["periodo_base"].fillna("").astype(str).str.replace(r"\.0$", "", regex=True)
+    # 4T sem LTM: o coletor de múltiplos usa os fluxos do anual
+    ano = per.str.replace(r"^4T(\d\d)$", r"20\1", regex=True)
+
+    def busca(tipo_b, chave, col):
+        i = pd.MultiIndex.from_arrays([m["cnpj"], [tipo_b] * len(m), chave])
+        return pd.to_numeric(pd.Series(x[col].reindex(i).to_numpy(), index=m.index), errors="coerce")
+    eq, inv, dr = (pd.Series(np.nan, index=m.index) for _ in range(3))
+    alvo_e = pd.to_numeric(m["ebitda_12m"], errors="coerce")
+    for tipo_b, chave in (("ltm", per), ("anual", per), ("anual", ano)):
+        eb = busca(tipo_b, chave, "ebitda_c_equiv")
+        ok = eq.isna() & ((eb - alvo_e).abs() <= 0.01 + 1e-6 * alvo_e.abs())
+        eq = eq.where(~ok, busca(tipo_b, chave, "equivalencia_patrimonial").fillna(0.0))
+        dr = dr.where(~ok, busca(tipo_b, chave, "dividendos_recebidos"))
+    for tipo_b, chave in (("trimestral", per), ("anual", per)):
+        inv = inv.fillna(busca(tipo_b, chave, "investimentos_coligadas"))
+    inv = inv.fillna(0.0)
+    m["investimentos_coligadas"] = inv
+    m["equivalencia_12m"], m["dividendos_recebidos_12m"] = eq, dr
+    for ev, op, den, mu in (("ev_com_arrend", "ev_op_com_arrend", "ebitda_12m", "ev_ebitda_ifrs16"),
+                            ("ev_sem_arrend", "ev_op_sem_arrend", "ebitda_pre_ifrs16_12m", "ev_ebitda_pre_ifrs16")):
+        s_eq = pd.to_numeric(m[den], errors="coerce") - eq
+        m[den + "_s_equiv"] = s_eq
+        m[den] = s_eq + dr.fillna(0.0)
+        m[op] = m[ev] - inv
+        m[mu] = m[ev] / m[den].where(m[den] > 0)
+        m[mu + "_vc"] = m[op] / s_eq.where(s_eq > 0)
+    return m
 
 
 # ROIC (variante Price Discovery, nov/2026). Esta função é a da base brasileira (IFRS 16); a americana usa
@@ -483,7 +618,9 @@ def calc_roic(base: pd.DataFrame) -> pd.DataFrame:
     try:
         def num(c):
             return pd.to_numeric(base[c], errors="coerce")
-        ebit, da, capex = num("ebit"), num("da"), num("capex_organico")
+        # EBIT com equivalência: o capital investido (DL + PL) inclui as participações, então os dois lados batem
+        ebit = num("ebit_c_equiv" if "ebit_c_equiv" in base.columns else "ebit")
+        da, capex = num("da"), num("capex_organico")
         pag, passivo = num("pagamento_arrendamento"), num("passivo_arrendamento").fillna(0)
         pl, dl = num("patrimonio_liquido"), num("div_liq_sem_arrend")
         nopat = ebit.where(ebit <= 0, ebit * (1 - ALIQ_IR_BR))
@@ -616,6 +753,14 @@ def juntar_mult(base: pd.DataFrame, mult: pd.DataFrame, leve: bool = False) -> p
            "dividendos_12m": "m_dividendos_12m", "receita_12m": "m_receita_12m"}
     cm = ["valor_mercado", "ev_com_arrend", "ev_sem_arrend", "p_vpa", "p_l", "ev_ebitda_ifrs16",
           "ev_ebitda_pre_ifrs16", "ev_receita_com_arrend", "ev_receita_sem_arrend", "dividend_yield"] + list(ren)
+    if "ev_op_com_arrend" in mult.columns:            # Brasil: EV sem participações e múltiplos com equivalência
+        ren.update({"ebitda_12m_c_equiv": "m_ebitda_c_equiv_12m",
+                    "ebitda_pre_ifrs16_12m_c_equiv": "m_ebitda_pre_c_equiv_12m",
+                    "ebitda_12m_s_equiv": "m_ebitda_s_equiv_12m",
+                    "ebitda_pre_ifrs16_12m_s_equiv": "m_ebitda_pre_s_equiv_12m"})
+        cm = list(dict.fromkeys(cm + ["ev_op_com_arrend", "ev_op_sem_arrend", "ev_ebitda_ifrs16_c_equiv",
+                                      "ev_ebitda_pre_ifrs16_c_equiv", "ev_ebitda_ifrs16_vc",
+                                      "ev_ebitda_pre_ifrs16_vc", *ren]))
     mm = mult[["cnpj", "tipo", "data"] + cm].rename(columns=ren).drop_duplicates(["cnpj", "tipo", "data"])
     if leve:
         chave = pd.DataFrame({"cnpj": base["cnpj"].to_numpy(), "data": base["dt_fim"].to_numpy(),
@@ -680,7 +825,7 @@ def _carregar_resto(base, cob, meta):
         fin_per = pd.DataFrame()
     mult = pd.read_csv(DADOS / "multiplos.csv.gz", dtype={"cnpj": str}) if (DADOS / "multiplos.csv.gz").exists() else pd.DataFrame()
     if not mult.empty:
-        mult = preparar_mult(mult)
+        mult = mult_sem_equivalencia(preparar_mult(mult), base)
         base = juntar_mult(base, mult)
         if not fin.empty:
             fin["_dt"] = pd.to_datetime(fin["dt_fim"], errors="coerce")
@@ -1170,6 +1315,15 @@ def painel_mercado(cnpj: str):
     k5.metric("P/L", fmt_x(h.get("p_l")))
     k6.metric("EV/EBITDA equiv. IFRS 16" if EUA else "EV/EBITDA IFRS 16", fmt_x(h.get("ev_ebitda_ifrs16")))
     k7.metric("EV/EBITDA após arrend. fin." if EUA else "EV/EBITDA pré-IFRS 16", fmt_x(h.get("ev_ebitda_pre_ifrs16")))
+    if not EUA and pd.notna(h.get("ev_ebitda_ifrs16_c_equiv")):
+        st.caption("EV/EBITDA: EV cheio ÷ (EBITDA − equivalência patrimonial + dividendos e JCP recebidos de investidas). "
+                   f"Outros critérios, IFRS 16 / pré-IFRS 16: EV sem as coligadas a valor contábil "
+                   f"{fmt_x(h.get('ev_ebitda_ifrs16_vc'))} / {fmt_x(h.get('ev_ebitda_pre_ifrs16_vc'))}; com equivalência "
+                   f"(anterior) {fmt_x(h.get('ev_ebitda_ifrs16_c_equiv'))} / {fmt_x(h.get('ev_ebitda_pre_ifrs16_c_equiv'))}.")
+        _dr, _eq, _eb = (h.get(c) for c in ("dividendos_recebidos_12m", "equivalencia_12m", "ebitda_12m_s_equiv"))
+        if pd.notna(_dr) and pd.notna(_eq) and pd.notna(_eb) and _dr > 1.5 * max(_eq, 0) and _dr > 0.1 * abs(_eb):
+            st.warning(f"Dividendos recebidos em 12 meses ({fmt_mm(_dr)}) bem acima da equivalência ({fmt_mm(_eq)}): podem "
+                       "não se repetir e deixam o EV/EBITDA baixo. Compare com os outros critérios.")
     k8, k9, k10, k11 = st.columns(4)
     k8.metric("EV/Receita (EV c/ arrend.)", fmt_x(h.get("ev_receita_com_arrend")))
     k9.metric("EV/Receita (EV s/ arrend.)", fmt_x(h.get("ev_receita_sem_arrend")))
@@ -1205,6 +1359,14 @@ MULT_DIARIOS = {  # chave: (rótulo, formato, numerador, denominador no múltipl
     "ev_receita_sem_arrend": ("EV/Receita (EV s/ arrend.)", "x", "ev_sem_arrend", "receita_12m"),
     "dividend_yield": ("Dividend yield", "pct", "dividendos_12m", "valor_mercado"),
 }
+if not EUA:
+    MULT_DIARIOS.update({
+        "ev_ebitda_ifrs16_c_equiv": ("EV/EBITDA IFRS 16 com equivalência", "x", "ev_com_arrend", "ebitda_12m_c_equiv"),
+        "ev_ebitda_pre_ifrs16_c_equiv": ("EV/EBITDA pré-IFRS 16 com equivalência", "x", "ev_sem_arrend",
+                                         "ebitda_pre_ifrs16_12m_c_equiv"),
+        "ev_ebitda_ifrs16_vc": ("EV ex-coligadas (contábil)/EBITDA IFRS 16", "x", "ev_op_com_arrend", "ebitda_12m_s_equiv"),
+        "ev_ebitda_pre_ifrs16_vc": ("EV ex-coligadas (contábil)/EBITDA pré-IFRS 16", "x", "ev_op_sem_arrend",
+                                    "ebitda_pre_ifrs16_12m_s_equiv")})
 
 
 @st.cache_data(max_entries=1, show_spinner=False)
@@ -1237,7 +1399,8 @@ def serie_mercado_diaria(cnpj: str) -> tuple[pd.DataFrame, str]:
     v = v.drop_duplicates("data", keep="last").set_index("data")[["valor_mercado", "ev_com_arrend", "ev_sem_arrend"]]
     v = v.astype(float)
     dens = ["lucro_controladores_12m", "pl_controladores", "ebitda_12m", "ebitda_pre_ifrs16_12m", "receita_12m",
-            "dividendos_12m"]
+            "dividendos_12m", "ebitda_12m_c_equiv", "ebitda_pre_ifrs16_12m_c_equiv", "investimentos_coligadas",
+            "ebitda_12m_s_equiv", "ebitda_pre_ifrs16_12m_s_equiv"]
     if len(hm) and "dt_fim_base" in hm:
         # um conjunto de denominadores por documento (dt_fim_base), vigente a partir da data de divulgação
         dfb = pd.to_datetime(hm["dt_fim_base"], errors="coerce")
@@ -1260,6 +1423,11 @@ def serie_mercado_diaria(cnpj: str) -> tuple[pd.DataFrame, str]:
         v["p_vpa"] = v["valor_mercado"] / pos(den["pl_controladores"])
         v["ev_ebitda_ifrs16"] = v["ev_com_arrend"] / pos(den["ebitda_12m"])
         v["ev_ebitda_pre_ifrs16"] = v["ev_sem_arrend"] / pos(den["ebitda_pre_ifrs16_12m"])
+        v["ev_ebitda_ifrs16_vc"] = (v["ev_com_arrend"] - den["investimentos_coligadas"]) / pos(den["ebitda_12m_s_equiv"])
+        v["ev_ebitda_pre_ifrs16_vc"] = ((v["ev_sem_arrend"] - den["investimentos_coligadas"])
+                                        / pos(den["ebitda_pre_ifrs16_12m_s_equiv"]))
+        v["ev_ebitda_ifrs16_c_equiv"] = v["ev_com_arrend"] / pos(den["ebitda_12m_c_equiv"])
+        v["ev_ebitda_pre_ifrs16_c_equiv"] = v["ev_sem_arrend"] / pos(den["ebitda_pre_ifrs16_12m_c_equiv"])
         v["ev_receita_com_arrend"] = v["ev_com_arrend"] / pos(den["receita_12m"])
         v["ev_receita_sem_arrend"] = v["ev_sem_arrend"] / pos(den["receita_12m"])
         v["dividend_yield"] = den["dividendos_12m"] / pos(v["valor_mercado"])
@@ -1604,7 +1772,8 @@ else:
 # cache de carregar()/carregar_eua() só olha os arquivos de dados, não o código das derivadas. Métrica nova ausente ->
 # limpa o cache e recarrega uma vez; se ainda faltar, a coluna entra vazia (a aba não cai com KeyError).
 _faltam_base = [c for c in CRESC_BASE if c in base.columns and "cresc_" + c not in base.columns] + \
-               [c for c in ("payout_ll", "lucro_base_payout", "g_estrutural", "roe_ctrl", "g_ctrl", *ACOES) if c not in base.columns]
+               [c for c in ("payout_ll", "lucro_base_payout", "g_estrutural", "roe_ctrl", "g_ctrl", *ACOES) if c not in base.columns] + \
+               ([] if EUA else [c for c in ("ebitda_c_div", "ev_ebitda_ifrs16_vc") if c not in base.columns])
 if _faltam_base and not st.session_state.get("_base_recarregada"):
     st.session_state["_base_recarregada"] = True
     carregar.clear()
@@ -2030,6 +2199,56 @@ def graus_alavancagem(g: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def secao_coligadas(rotulo: str):
+    """Investimentos em coligadas (Brasil): equivalência patrimonial (resultado, não caixa) × dividendos recebidos."""
+    d, t = serie_anual_ou_ltm(rotulo)
+    st.subheader("Investimentos em coligadas: equivalência × dividendos recebidos")
+    cols = ["equivalencia_patrimonial", "dividendos_recebidos", "investimentos_coligadas"]
+    if d.empty or not (d[cols].fillna(0) != 0).any().any():
+        st.info("Sem equivalência patrimonial, dividendos recebidos ou participações societárias nesta empresa.")
+        return
+    eq, dr, inv = (pd.to_numeric(d[c], errors="coerce") for c in cols)
+    ex = eixo_x(t)
+    u = d.index[-1]
+    mm = lambda v: f"{MOEDA} {v:,.0f} mi".replace(",", ".") if pd.notna(v) else "-"
+    pc = lambda a, b: f"{a / b:.0%}" if pd.notna(a) and pd.notna(b) and b > 0 else "-"
+    a = base[(base["rotulo"] == rotulo) & (base["tipo"] == "anual")].sort_values("dt_fim")
+    a = a.dropna(subset=["equivalencia_patrimonial", "dividendos_recebidos"])
+    se, sd = a["equivalencia_patrimonial"].sum(), a["dividendos_recebidos"].sum()
+    st.markdown(f"**{d.loc[u, 'periodo']}**")
+    k = st.columns(4)
+    k[0].metric("Equivalência patrimonial", mm(eq[u]))
+    k[1].metric("Dividendos e JCP recebidos", mm(dr[u]))
+    k[2].metric("Dividendos ÷ equivalência", pc(dr[u], eq[u]))
+    k[3].metric("Participações (saldo contábil)", mm(inv[u]))
+    k = st.columns(4)
+    k[0].metric("Equivalência ÷ saldo contábil", pc(eq[u], inv[u]))
+    k[1].metric("Dividendos ÷ saldo contábil", pc(dr[u], inv[u]))
+    if len(a):
+        faixa = f"{int(a['exercicio'].min())}–{int(a['exercicio'].max())}"
+        k[2].metric(f"Equivalência acumulada {faixa}", mm(se))
+        k[3].metric(f"Dividendos ÷ equivalência {faixa}", pc(sd, se))
+    g1, g2 = st.columns(2)
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=d[ex], y=eq, name="Equivalência patrimonial (DRE)", opacity=0.6))
+    fig.add_trace(go.Bar(x=d[ex], y=dr, name="Dividendos e JCP recebidos (DFC)", opacity=0.9))
+    fig.update_layout(title=f"Equivalência × dividendos recebidos ({UN})", barmode="group", height=360,
+                      legend=dict(orientation="h", y=-0.25), margin=dict(t=40, b=20, l=10, r=10))
+    g1.plotly_chart(fig, width="stretch", key="colig_eqdiv")
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=d[ex], y=inv, name="Participações (saldo contábil)", opacity=0.7))
+    fig.update_layout(title=f"Participações societárias, saldo contábil ({UN})", height=360,
+                      margin=dict(t=40, b=20, l=10, r=10))
+    g2.plotly_chart(fig, width="stretch", key="colig_saldo")
+    st.caption("Equivalência é a parte da empresa no lucro das investidas, sem entrada de caixa; dividendo é o que entrou no "
+               "caixa. Dividendo recorrente muito abaixo da equivalência indica lucro retido nas investidas; acima, "
+               "distribuição de lucros antigos, venda de ativo ou devolução, que pode não se repetir e deixa o EV/EBITDA "
+               "artificialmente baixo. Os dividendos podem incluir participações avaliadas a valor justo, que não geram "
+               "equivalência. O saldo contábil pode ficar longe do valor de mercado."
+               + (" Série em 12 meses (LTM)." if t == "ltm" else "")
+               + " Dividendo zero também pode ser linha não identificada na DFC.")
+
+
 def secao_crescimento_dupont(rotulo: str, cmp, nome_cmp: str):
     d, t = serie_anual_ou_ltm(rotulo)
     if len(d) < 2:
@@ -2229,7 +2448,8 @@ def agregado_setor(df: pd.DataFrame, m: str) -> pd.Series:
         return (g[c] / g[c + "_ant"] - 1).astype(float)
     if m in AGREG:
         if tipo == "trimestral" and m in ("roe_pl_final", "roe_ctrl", "div_liq_ebitda_ifrs16", "div_liq_ebitda_pre_ifrs16",
-                                           "div_liq_ebitda_ajustado", "payout_ll"):
+                                           "div_liq_ebitda_ajustado", "payout_ll", "div_liq_ebitda_ifrs16_c_equiv",
+                                           "div_liq_ebitda_pre_ifrs16_c_equiv"):
             return pd.Series(dtype=float)
         n, dn = AGREG[m]
         if n not in d.columns or dn not in d.columns:     # base em cache sem a coluna auxiliar: sem agregado
@@ -2927,6 +3147,9 @@ with aba_emp:
 
         secao_crescimento_dupont(emp, cmp, nome_cmp)
 
+        if not EUA:
+            secao_coligadas(emp)
+
         # ---- múltiplos de mercado (valor de mercado com preços da B3 sem ajuste)
         st.subheader("Múltiplos de mercado")
         if mult.empty:
@@ -2994,6 +3217,8 @@ with aba_emp:
                     col.plotly_chart(fig, width="stretch")
                 st.caption("Vazio = denominador ≤ 0 (prejuízo, EBITDA ou PL negativos) ou sem cotação. "
                            "EV = valor de mercado + dívida líquida + participação de não controladores. "
+                           + ("" if EUA else "EV/EBITDA: EBITDA sem equivalência patrimonial, com os dividendos e JCP "
+                              "recebidos de investidas. ") +
                            "ROE usa o mesmo lucro 12m e PL dos múltiplos, então P/VPA = P/L × ROE em cada ponto. "
                            + ("Dividend yield em regime de caixa: dividendos pagos nos 12 meses (fluxo de caixa). Preços "
                               "do Yahoo Finance, sem o ajuste de desdobramentos (preço negociado na data)." if EUA else
@@ -3004,6 +3229,10 @@ with aba_emp:
                               "data_preco_on", "acoes_on", "ticker_pn", "preco_pn", "data_preco_pn", "acoes_pn",
                               "p_vpa", "p_l", "ev_ebitda_ifrs16", "ev_ebitda_pre_ifrs16", "ev_receita_com_arrend",
                               "ev_receita_sem_arrend", "roe", "dividendos_12m", "dividend_yield", "notas"]
+                    extra_eq = [] if EUA else ["ev_ebitda_ifrs16_vc", "ev_ebitda_pre_ifrs16_vc", "ev_ebitda_ifrs16_c_equiv",
+                                                "ev_ebitda_pre_ifrs16_c_equiv"]
+                    cols_m = cols_m[:-1] + extra_eq + ([] if EUA else ["equivalencia_12m", "dividendos_recebidos_12m",
+                                                                  "investimentos_coligadas"]) + ["notas"]
                     tab_m = dm[cols_m].assign(data=dm["data"].dt.date)
                     st.dataframe(tab_m, hide_index=True, width="stretch", column_config={
                         "valor_mercado": st.column_config.NumberColumn(f"Valor de mercado ({UN})", format="%,.1f"),
@@ -3014,7 +3243,12 @@ with aba_emp:
                         "acoes_pn": st.column_config.NumberColumn("Ações PN", format="%,.0f"),
                         **{k: st.column_config.NumberColumn(k, format="%.2fx") for k in
                            ("p_vpa", "p_l", "ev_ebitda_ifrs16", "ev_ebitda_pre_ifrs16", "ev_receita_com_arrend",
-                            "ev_receita_sem_arrend")},
+                            "ev_receita_sem_arrend", *extra_eq)},
+                        "equivalencia_12m": st.column_config.NumberColumn(f"Equivalência 12m ({UN})", format="%,.1f"),
+                        "dividendos_recebidos_12m": st.column_config.NumberColumn(f"Dividendos recebidos 12m ({UN})",
+                                                                                  format="%,.1f"),
+                        "investimentos_coligadas": st.column_config.NumberColumn(f"Participações societárias ({UN})",
+                                                                                 format="%,.1f"),
                         "roe": st.column_config.NumberColumn("ROE", format="percent"),
                         "dividendos_12m": st.column_config.NumberColumn(("Dividendos 12m" if EUA else "Dividendos + JCP 12m") + f" ({UN})",
                                                                         format="%,.1f"),
@@ -3271,6 +3505,9 @@ def dic_universo(modo: str) -> dict:
 # -------- Filtro por indicador (screener): fundamentos do último LTM + mercado na última cotação
 MERCADO_SCR = ["valor_mercado", "ev_com_arrend", "ev_sem_arrend", "p_vpa", "p_l", "ev_ebitda_ifrs16",
                "ev_ebitda_pre_ifrs16", "ev_receita_com_arrend", "ev_receita_sem_arrend", "dividend_yield"]
+if not EUA:
+    MERCADO_SCR += ["ev_ebitda_ifrs16_vc", "ev_ebitda_pre_ifrs16_vc", "ev_ebitda_ifrs16_c_equiv",
+                    "ev_ebitda_pre_ifrs16_c_equiv"]
 EXTRA_SCR = {"cresc_receita_12m": ("Crescimento da receita 12m (a/a)", "pct"),
              "cresc_ebitda_12m": ("Crescimento do EBITDA 12m (a/a)", "pct"),
              "cresc_lucro_12m": ("Crescimento do lucro 12m (a/a)", "pct"),
@@ -4149,12 +4386,24 @@ shoppings, imóveis, holdings e demais empresas do setor "Financeiro" da B3 est�
 - *LTM*: soma dos últimos 4 trimestres consecutivos + balanço do último trimestre.
 
 **Definições próprias (não são números reportados pelas empresas).**
-- EBITDA = EBIT (DRE 3.05) + D&A + impairment da DFC (perda ou reversão ao valor recuperável de ativos não
+- EBIT e EBITDA **sem equivalência patrimonial** (padrão desde dez/2026, em toda a série): EBIT = DRE 3.05 −
+  resultado de equivalência patrimonial (3.04). Antecipa a separação do CPC 51 (IFRS 18), que a partir do 1T27 leva a
+  equivalência para a categoria de investimento, e deixa o histórico comparável nesse ponto. Vale para margens,
+  alavancagem, cobertura, crescimento e graus de alavancagem. O critério anterior, com equivalência, está no grupo
+  "Coligadas e equivalência" e em "EV/EBITDA … com equivalência". Outras reclassificações do CPC 51 (câmbio
+  operacional, rendimentos fora do resultado financeiro) não são estimadas.
+- EV/EBITDA (padrão) = EV cheio ÷ (EBITDA 12m − equivalência patrimonial + dividendos e JCP recebidos de investidas, da
+  DFC). Os dividendos entram só neste múltiplo, não na margem, na alavancagem nem na cobertura. Um dividendo
+  extraordinário reduz o múltiplo no período: confira na seção "Investimentos em coligadas" da aba Empresa.
+- EV ex-coligadas (contábil)/EBITDA = (EV − participações societárias pelo saldo contábil, conta 1.02.02.01 ou o total de
+  Investimentos quando a empresa não abre a subconta) ÷ EBITDA sem equivalência e sem dividendos. O valor contábil
+  pode ficar longe do valor de mercado das coligadas.
+- EBITDA = EBIT + D&A + impairment da DFC (perda ou reversão ao valor recuperável de ativos não
   financeiros, inclusive ágio; fora recebíveis, estoques, tributos e ativos biológicos). Quando a DFC junta D&A e
   impairment numa linha, o impairment está dentro da D&A (com nota). Não inclui outros ajustes que as empresas divulgam.
 - EBITDA pré-IFRS 16 = EBITDA − pagamentos de arrendamento (principal + juros) da DFC; antes de 2019 = EBITDA.
-- ROIC (variante Price Discovery; capital no fim do período; só anual e LTM; vazio com capital ≤ 0). NOPAT = EBIT ×
-  (1 − 34%) se EBIT > 0. ROIC caixa = (NOPAT + D&A − capex orgânico − pagamento de arrendamento) ÷ (DL s/ arrend. +
+- ROIC (variante Price Discovery; capital no fim do período; só anual e LTM; vazio com capital ≤ 0). NOPAT = EBIT
+  com equivalência (o capital inclui as participações) × (1 − 34%) se EBIT > 0. ROIC caixa = (NOPAT + D&A − capex orgânico − pagamento de arrendamento) ÷ (DL s/ arrend. +
   PL); sem pagamento de arrendamento na DFC e com passivo, 2,5 × passivo entra no capital. ROIC tradicional = NOPAT ÷
   (DL s/ arrend. + passivo de arrendamento + PL). ROIC caixa ex-goodwill = numerador do ROIC caixa ÷ (capital do ROIC
   caixa − goodwill): goodwill = conta 1.02.04.02 "Goodwill" ou subconta do intangível com "ágio"/"goodwill"/
