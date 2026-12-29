@@ -329,7 +329,7 @@ FIN = {
     "cresc_pdd": ("Crescimento da despesa de PDD (a/a)", "pct", "cresc"),
 }
 IDENT = ["empresa", "ticker", "setor", "subsetor", "segmento", "cnpj", "tipo", "periodo", "exercicio",
-         "trimestre", "dt_fim", "fonte", "regime_contabil"]
+         "trimestre", "dt_fim", "fonte", "regime_contabil", "norma_dre"]
 
 st.set_page_config(page_title="Price Discovery Scanning " + ("USA" if globals().get("MERCADO_FIXO") == "EUA" else "BR"),
                    page_icon="📊", layout="wide")
@@ -2376,7 +2376,26 @@ def secao_crescimento_dupont(rotulo: str, cmp, nome_cmp: str):
         st.dataframe(tab, hide_index=True, width="stretch")
 
 
+def aviso_norma(df: pd.DataFrame) -> None:
+    """Etiqueta da norma da DRE (coluna norma_dre do coletor, só Brasil): avisa quando os períodos exibidos têm o
+    CPC 51 (exercícios iniciados desde 01/01/2027) ou misturam as normas. Sem a coluna ou só com CPC 26, nada aparece."""
+    if EUA or df.empty or "norma_dre" not in df.columns:
+        return
+    n = df["norma_dre"].fillna("CPC 26")
+    novos = [x for x in ("CPC 51", "misto") if (n == x).any()]
+    if not novos:
+        return
+    rot = df["periodo"].astype(str) if tipo != "anual" else df["exercicio"].astype(int).astype(str)
+    lista = lambda x: ", ".join(rot[n == x].iloc[np.argsort(df.loc[n == x, "dt_fim"].to_numpy())].drop_duplicates())
+    st.info("Norma da DRE. "
+            + "; ".join(f"**{'misto (CPC 26 + CPC 51)' if x == 'misto' else x}**: {lista(x)}" for x in novos)
+            + (". Demais períodos: CPC 26." if (n == "CPC 26").any() else ".")
+            + " O CPC 51 (IFRS 18) muda a classificação de receitas e despesas entre operacional, investimento e "
+              "financiamento: EBIT, EBITDA e resultado financeiro não são diretamente comparáveis entre as normas.")
+
+
 # ------------------------------------------------------------------ abas
+aviso_norma(filtrado)
 if EUA:
     _abas_eua = ["Altas e baixas", "Visão do setor", "Empresa", "Ranking", "Filtro por indicador",
                  "Calendário de resultados", "Juros (Treasuries)",
@@ -4384,6 +4403,10 @@ shoppings, imóveis, holdings e demais empresas do setor "Financeiro" da B3 est�
 - *Trimestral*: balanço = posição na data. Fluxos (DRE e DFC) por diferença dos acumulados:
   2T = 6M − 3M, 3T = 9M − 6M, 4T = anual − 9M.
 - *LTM*: soma dos últimos 4 trimestres consecutivos + balanço do último trimestre.
+
+- *Norma da DRE* (coluna `norma_dre`): CPC 26 ou CPC 51 (IFRS 18; exercícios iniciados a partir de 01/01/2027, primeiro
+  documento no 1T27). "Misto" = período que soma trimestres das duas normas (no exercício de calendário, LTM do 1T27 ao
+  3T27). Quando há CPC 51 ou misto nos períodos exibidos, o app avisa no topo das abas.
 
 **Definições próprias (não são números reportados pelas empresas).**
 - EBIT e EBITDA **sem equivalência patrimonial** (padrão desde dez/2026, em toda a série): EBIT = DRE 3.05 −
