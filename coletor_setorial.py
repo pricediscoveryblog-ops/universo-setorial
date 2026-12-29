@@ -467,6 +467,7 @@ RX_PIS_DIF = re.compile(r"(?:pis|cofins|tributos indiretos).{0,30}diferid")
 RX_EQUIV = re.compile(r"equivalencia patrimonial")
 # dividendos/JCP/lucros recebidos de investidas no bloco de investimento da DFC (6.02)
 RX_DIV_RECEB = re.compile(r"dividend|capital proprio|\bjs?cp\b|(?:receb|distribui).{0,30}\blucros?\b|\blucros?\b.{0,30}(?:receb|distribui)")
+RX_REMUN_PART = re.compile(r"receb.{0,15}remuneracao.{0,20}investiment.{0,20}participac")
 RX_DIV_RECEB_EXC = re.compile(r"aplicac|titulos|valores mobiliarios|\bpag[oa]s?\b|pagamento")
 RX_PARTICIP = re.compile(r"participac|coligad|controlad|joint")
 # Δ operacional do ativo de contrato pela DFC (ajustes não-caixa + variação no capital de giro): exclui a
@@ -875,7 +876,11 @@ def calcular(sub: pd.DataFrame, aud: list, ctx: dict) -> dict:
     else:
         dr = dfc[dfc["CD_CONTA"].str.startswith("6.02.") & (dfc["VL"] > 0)]
         dr = topo(dr[dr["DESC"].str.contains(RX_DIV_RECEB) & ~dr["DESC"].str.contains(RX_DIV_RECEB_EXC)])
-        dr = pd.concat([jd[(jd["classe"] == "dividendos") & (jd["VL"] > 0)], dr])
+        dj = jd[(jd["classe"] == "dividendos") & (jd["VL"] > 0)]
+        # AXIA (ex-Eletrobras): "recebimento de remuneração de investimentos em participações societárias" no FCO
+        rm = dfc[dfc["CD_CONTA"].str.match(r"^6\.01\.0[2-9]\.") & (dfc["VL"] > 0) & ~dfc["CD_CONTA"].isin(dj["CD_CONTA"])]
+        rm = topo(rm[rm["DESC"].str.contains(RX_REMUN_PART)])
+        dr = pd.concat([dj, rm, dr])
         registrar(dr, "dividendos_recebidos")
         m["dividendos_recebidos"] = float(dr["VL"].sum()) if len(dr) else 0.0
     # FCL (definição própria) = FCO comparável − capex orgânico líquido − arrendamento pago, contado uma vez:
