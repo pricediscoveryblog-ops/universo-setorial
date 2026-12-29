@@ -374,6 +374,27 @@ if not EUA:
     for _k, _r in (("ebit", "EBIT (s/ equivalência)"), ("ebitda", "EBITDA IFRS 16 (s/ equivalência)"),
                    ("ebitda_pre_ifrs16", "EBITDA pré-IFRS 16 (s/ equivalência)")):
         METRICAS[_k] = (_r, *METRICAS[_k][1:])
+    # o nome diz o critério em todo indicador derivado do EBITDA/EBIT padrão (tabelas, gráficos, filtros e downloads)
+    for _k, _r in {
+            "margem_ebit": "Margem EBIT s/ equivalência",
+            "margem_ebitda": "Margem EBITDA IFRS 16 s/ equivalência",
+            "margem_ebitda_pre_ifrs16": "Margem EBITDA pré-IFRS 16 s/ equivalência",
+            "conversao_fco_ebitda": "Conversão de caixa (FCO comparável ÷ EBITDA IFRS 16 s/ equivalência)",
+            "div_liq_ebitda_ifrs16": "DL c/ arrend. / EBITDA IFRS 16 s/ equivalência",
+            "div_liq_ebitda_pre_ifrs16": "DL s/ arrend. / EBITDA pré-IFRS 16 s/ equivalência",
+            "cob_ebit_res_fin": "EBIT s/ equiv. ÷ resultado financeiro líquido",
+            "cob_juros_caixa": "(EBITDA s/ equiv. − IR − arrend.) ÷ juros pagos",
+            "dscr_ebitda": "(EBITDA s/ equiv. − IR − arrend.) ÷ (juros + principal)",
+            "dscr_pos_capex": "(EBITDA s/ equiv. − IR − capex − arrend.) ÷ (juros + principal)",
+            "dscr_capex_arrend_den": "(EBITDA s/ equiv. − IR − capex) ÷ (juros + principal + arrend.)",
+            "dscr_ebitda_arrend_den": "(EBITDA s/ equiv. − IR) ÷ (juros + principal + arrend.)",
+            "cresc_ebitda": "Crescimento do EBITDA s/ equivalência (a/a)",
+            "cresc_ebit": "Crescimento do EBIT s/ equivalência (a/a)",
+            "ebitda_reportado": "EBITDA reportado (IFRS 16), com equivalência",
+            "ebit_reportado": "EBIT reportado, com equivalência",
+            "ev_ebitda_ifrs16": "EV/EBITDA IFRS 16 s/ equivalência + dividendos (EV c/ arrend.)",
+            "ev_ebitda_pre_ifrs16": "EV/EBITDA pré-IFRS 16 s/ equivalência + dividendos (EV s/ arrend.)"}.items():
+        METRICAS[_k] = (_r, *METRICAS[_k][1:])
     METRICAS.update({
         "equivalencia_patrimonial": ("Equivalência patrimonial (DRE)", "mm", COM_EQUIV),
         "dividendos_recebidos": ("Dividendos e JCP recebidos de investidas (DFC)", "mm", COM_EQUIV),
@@ -391,8 +412,8 @@ if not EUA:
         # grupo Mercado: na aba Empresa são séries diárias, não fundamentos em degrau
         "ev_ebitda_ifrs16_c_equiv": ("EV/EBITDA IFRS 16 com equivalência", "x", "Mercado"),
         "ev_ebitda_pre_ifrs16_c_equiv": ("EV/EBITDA pré-IFRS 16 com equivalência", "x", "Mercado"),
-        "ev_ebitda_ifrs16_vc": ("EV ex-coligadas (contábil)/EBITDA IFRS 16", "x", "Mercado"),
-        "ev_ebitda_pre_ifrs16_vc": ("EV ex-coligadas (contábil)/EBITDA pré-IFRS 16", "x", "Mercado"),
+        "ev_ebitda_ifrs16_vc": ("EV ex-coligadas (contábil)/EBITDA IFRS 16 s/ equivalência", "x", "Mercado"),
+        "ev_ebitda_pre_ifrs16_vc": ("EV ex-coligadas (contábil)/EBITDA pré-IFRS 16 s/ equivalência", "x", "Mercado"),
     })
     AGREG.update({
         "margem_ebit_c_equiv": ("ebit_c_equiv", "receita"), "margem_ebitda_c_equiv": ("ebitda_c_equiv", "receita"),
@@ -1313,8 +1334,8 @@ def painel_mercado(cnpj: str):
     k4, k5, k6, k7 = st.columns(4)
     k4.metric("P/VPA", fmt_x(h.get("p_vpa")))
     k5.metric("P/L", fmt_x(h.get("p_l")))
-    k6.metric("EV/EBITDA equiv. IFRS 16" if EUA else "EV/EBITDA IFRS 16", fmt_x(h.get("ev_ebitda_ifrs16")))
-    k7.metric("EV/EBITDA após arrend. fin." if EUA else "EV/EBITDA pré-IFRS 16", fmt_x(h.get("ev_ebitda_pre_ifrs16")))
+    k6.metric("EV/EBITDA equiv. IFRS 16" if EUA else "EV/EBITDA IFRS 16 s/ equiv.", fmt_x(h.get("ev_ebitda_ifrs16")))
+    k7.metric("EV/EBITDA após arrend. fin." if EUA else "EV/EBITDA pré-IFRS 16 s/ equiv.", fmt_x(h.get("ev_ebitda_pre_ifrs16")))
     if not EUA and pd.notna(h.get("ev_ebitda_ifrs16_c_equiv")):
         st.caption("EV/EBITDA: EV cheio ÷ (EBITDA − equivalência patrimonial + dividendos e JCP recebidos de investidas). "
                    f"Outros critérios, IFRS 16 / pré-IFRS 16: EV sem as coligadas a valor contábil "
@@ -1360,12 +1381,15 @@ MULT_DIARIOS = {  # chave: (rótulo, formato, numerador, denominador no múltipl
     "dividend_yield": ("Dividend yield", "pct", "dividendos_12m", "valor_mercado"),
 }
 if not EUA:
+    for _k, _r in (("ev_ebitda_ifrs16", "EV/EBITDA IFRS 16 s/ equivalência + dividendos"),
+                   ("ev_ebitda_pre_ifrs16", "EV/EBITDA pré-IFRS 16 s/ equivalência + dividendos")):
+        MULT_DIARIOS[_k] = (_r, *MULT_DIARIOS[_k][1:])
     MULT_DIARIOS.update({
         "ev_ebitda_ifrs16_c_equiv": ("EV/EBITDA IFRS 16 com equivalência", "x", "ev_com_arrend", "ebitda_12m_c_equiv"),
         "ev_ebitda_pre_ifrs16_c_equiv": ("EV/EBITDA pré-IFRS 16 com equivalência", "x", "ev_sem_arrend",
                                          "ebitda_pre_ifrs16_12m_c_equiv"),
-        "ev_ebitda_ifrs16_vc": ("EV ex-coligadas (contábil)/EBITDA IFRS 16", "x", "ev_op_com_arrend", "ebitda_12m_s_equiv"),
-        "ev_ebitda_pre_ifrs16_vc": ("EV ex-coligadas (contábil)/EBITDA pré-IFRS 16", "x", "ev_op_sem_arrend",
+        "ev_ebitda_ifrs16_vc": ("EV ex-coligadas (contábil)/EBITDA IFRS 16 s/ equivalência", "x", "ev_op_com_arrend", "ebitda_12m_s_equiv"),
+        "ev_ebitda_pre_ifrs16_vc": ("EV ex-coligadas (contábil)/EBITDA pré-IFRS 16 s/ equivalência", "x", "ev_op_sem_arrend",
                                     "ebitda_pre_ifrs16_12m_s_equiv")})
 
 
@@ -2265,7 +2289,7 @@ def secao_crescimento_dupont(rotulo: str, cmp, nome_cmp: str):
     cc_v, cc_s = st.columns([1, 2])
     visao_cres = cc_v.radio("Visão", ["Contra o ano anterior", "Acumulado (base 100)"], horizontal=True,
                             key="emp_cres_visao")
-    _todas_cres = {"Receita": "receita", "EBITDA": "ebitda", "Lucro líquido": "lucro_liquido"}
+    _todas_cres = {"Receita": "receita", "EBITDA" if EUA else "EBITDA s/ equivalência": "ebitda", "Lucro líquido": "lucro_liquido"}
     _sel_cres = cc_s.multiselect("Séries", list(_todas_cres), default=["Receita"], key="emp_cres_series",
                                  help="Receita por padrão; EBITDA e lucro líquido são opcionais.")
     series_cres = tuple((_todas_cres[n], n) for n in _todas_cres if n in _sel_cres)
@@ -3096,36 +3120,38 @@ with aba_emp:
                 fig.update_yaxes(tickformat=".0%")
             cols[i % 2].plotly_chart(fig, width="stretch")
         # ---- conversão do EBITDA em caixa
-        st.subheader("Conversão do EBITDA em caixa (FCO ÷ EBITDA)")
+        eb_ = "EBITDA" if EUA else "EBITDA s/ equivalência"
+        st.subheader(f"Conversão do EBITDA em caixa (FCO ÷ {eb_})")
         ex_ = eixo_x(tipo)
         if d_emp["conversao_fco_ebitda"].notna().any():
             med_cv = pares.groupby(ex_)["conversao_fco_ebitda"].median().reindex(d_emp[ex_])
             k1, k2 = st.columns(2)
             fig = go.Figure()
-            fig.add_trace(go.Bar(x=d_emp[ex_], y=d_emp["ebitda"], name="EBITDA US GAAP" if EUA else "EBITDA IFRS 16",
+            fig.add_trace(go.Bar(x=d_emp[ex_], y=d_emp["ebitda"], name="EBITDA US GAAP" if EUA else "EBITDA IFRS 16 s/ equivalência",
                                  opacity=0.6))
             fig.add_trace(go.Bar(x=d_emp[ex_], y=d_emp["fco"], name="FCO reportado" if EUA else "FCO comparável",
                                  opacity=0.9))
             if d_emp["fco_reportado"].notna().any() and (d_emp["fco_reportado"] - d_emp["fco"]).abs().max() > 0.05:
                 fig.add_trace(go.Bar(x=d_emp[ex_], y=d_emp["fco_reportado"], name="FCO reportado", opacity=0.4))
-            fig.update_layout(title=f"EBITDA e FCO ({UN})", barmode="group", height=360,
+            fig.update_layout(title=f"{eb_} e FCO ({UN})", barmode="group", height=360,
                               legend=dict(orientation="h", y=-0.25), margin=dict(t=40, b=20, l=10, r=10))
             k1.plotly_chart(fig, width="stretch")
             fig = go.Figure()
             fig.add_trace(go.Scatter(x=d_emp[ex_], y=d_emp["conversao_fco_ebitda"], mode="lines+markers",
-                                     name="FCO ÷ EBITDA"))
+                                     name=f"FCO ÷ {eb_}"))
             fig.add_trace(go.Scatter(x=d_emp[ex_], y=med_cv.values, mode="lines", line=dict(dash="dash"),
                                      name=f"Mediana {nome_cmp}"))
             add_medias(fig, d_emp[ex_], d_emp["conversao_fco_ebitda"], med_cv.values)
             fig.add_hline(y=1, line_color="gray", line_width=1, line_dash="dot")
-            fig.update_layout(title="Conversão de caixa (FCO ÷ EBITDA)", height=360, yaxis_tickformat=".0%",
+            fig.update_layout(title=f"Conversão de caixa (FCO ÷ {eb_})", height=360, yaxis_tickformat=".0%",
                               legend=dict(orientation="h", y=-0.25), margin=dict(t=40, b=20, l=10, r=10))
             k2.plotly_chart(fig, width="stretch")
             st.caption("FCO como reportado ÷ EBITDA US GAAP do mesmo período (vazio com EBITDA ≤ 0). No US GAAP o FCO "
                        "já desconta juros pagos, imposto pago e aluguel de arrendamento operacional, então a conversão "
                        "tende a ficar abaixo da brasileira. Abaixo de 100%: parte do EBITDA ficou em capital de giro, "
                        "juros ou imposto." if EUA else
-                       "FCO comparável ÷ EBITDA IFRS 16 do mesmo período (vazio com EBITDA ≤ 0). O FCO comparável tira "
+                       "FCO comparável ÷ EBITDA IFRS 16 **sem equivalência patrimonial** do mesmo período (vazio com EBITDA ≤ 0). "
+                       "Dividendos recebidos de investidas ficam fora dos dois lados. O FCO comparável tira "
                        "do operacional os juros e dividendos/JCP pagos ou recebidos que a empresa classifica ali. "
                        "Abaixo de 100%: parte do EBITDA ficou em capital de giro ou IR/CSLL pagos. "
                        "No trimestral, a sazonalidade do capital de giro pesa; LTM e anual são mais estáveis.")
@@ -3209,11 +3235,12 @@ with aba_emp:
                 else:
                     med_m = pares_m.groupby("data")[cols_med].median()
                     med_m = med_m[med_m.index.isin(dm["data"])]
+                eq_div = "" if EUA else " s/ equivalência + dividendos recebidos"
                 graficos = [("P/VPA (valor de mercado ÷ PL dos controladores)", [("p_vpa", "P/VPA")]),
                             ("P/L (valor de mercado ÷ lucro 12m dos controladores)", [("p_l", "P/L")]),
-                            ("EV/EBITDA IFRS 16 (EV c/ arrendamento ÷ EBITDA IFRS 16)",
+                            ("EV/EBITDA IFRS 16 (EV c/ arrendamento ÷ EBITDA IFRS 16" + eq_div + ")",
                              [("ev_ebitda_ifrs16", "EV/EBITDA IFRS 16")]),
-                            ("EV/EBITDA pré-IFRS 16 (EV s/ arrendamento ÷ EBITDA pré-IFRS 16)",
+                            ("EV/EBITDA pré-IFRS 16 (EV s/ arrendamento ÷ EBITDA pré-IFRS 16" + eq_div + ")",
                              [("ev_ebitda_pre_ifrs16", "EV/EBITDA pré-IFRS 16")]),
                             ("EV/Receita líquida (EV c/ arrendamento ÷ receita 12m)",
                              [("ev_receita_com_arrend", "EV/Receita c/ arrendamento")]),
@@ -3536,7 +3563,7 @@ if not EUA:
     MERCADO_SCR += ["ev_ebitda_ifrs16_vc", "ev_ebitda_pre_ifrs16_vc", "ev_ebitda_ifrs16_c_equiv",
                     "ev_ebitda_pre_ifrs16_c_equiv"]
 EXTRA_SCR = {"cresc_receita_12m": ("Crescimento da receita 12m (a/a)", "pct"),
-             "cresc_ebitda_12m": ("Crescimento do EBITDA 12m (a/a)", "pct"),
+             "cresc_ebitda_12m": (f"Crescimento do EBITDA {'' if EUA else 's/ equivalência '}12m (a/a)", "pct"),
              "cresc_lucro_12m": ("Crescimento do lucro 12m (a/a)", "pct"),
              "cresc_ll_ctrl_12m": ("Crescimento do lucro dos controladores 12m (a/a)", "pct")}
 _CRESC_SCR = (("receita", "cresc_receita_12m"), ("ebitda", "cresc_ebitda_12m"), ("lucro_liquido", "cresc_lucro_12m"),
