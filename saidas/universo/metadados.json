@@ -1,9 +1,14 @@
 {
-  "gerado_em": "2026-12-29T09:40",
+  "gerado_em": "2026-12-29T15:28",
   "empresas": 384,
   "empresas_com_dados": 377,
   "linhas": 30779,
   "janela_anos": 10,
+  "conferencia_contas": {
+    "documentos": 17721,
+    "documentos_com_divergencia": 56,
+    "divergencias": 769
+  },
   "fontes": [
     "CVM Dados Abertos DFP/ITR",
     "B3 empresas listadas (classificação setorial)"

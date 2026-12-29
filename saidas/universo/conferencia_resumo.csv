@@ -1,0 +1,74 @@
+demonstracao,cd_conta,ds_conta,confere,documentos,com_valor,primeiro,ultimo
+BPA,1,Ativo Total,sim,17721,17667,2015-03-31,2026-09-30
+BPA,1.01,Ativo Circulante,sim,17707,17580,2015-03-31,2026-09-30
+BPA,1.01,Caixa e Equivalentes de Caixa,NÃO,14,6,2019-12-31,2024-03-31
+BPA,1.01.01,Caixa e Equivalentes de Caixa,sim,17675,17444,2015-03-31,2026-09-30
+BPA,1.01.01,Disponibilidades,NÃO,35,7,2015-12-31,2024-03-31
+BPA,1.01.01,Caixa,sim,9,1,2019-12-31,2023-12-31
+BPA,1.01.02,Aplicações Financeiras,sim,17677,10465,2015-03-31,2026-09-30
+BPA,1.01.02,Aplicações Interfinanceiras de Liquidez,sim,35,2,2015-12-31,2024-03-31
+BPA,1.01.02,Aplicações de Liquidez,sim,9,1,2019-12-31,2023-12-31
+BPA,1.01.03,Contas a Receber,sim,17677,16828,2015-03-31,2026-09-30
+BPA,1.01.03,Títulos e Valores Mobiliários,NÃO,35,1,2015-12-31,2024-03-31
+BPA,1.01.04,Estoques,sim,17677,12919,2015-03-31,2026-09-30
+BPA,1.01.04,Relações Interfinanceiras,NÃO,35,0,2015-12-31,2024-03-31
+BPA,1.02.02,Investimentos,sim,17672,11903,2015-03-31,2026-09-30
+BPA,1.02.02,Títulos e Valores Mobiliários,NÃO,35,22,2015-12-31,2024-03-31
+BPA,1.02.02,Ativos Financeiros Avaliados ao Valor Justo através do Resultado,NÃO,9,1,2019-12-31,2023-12-31
+BPA,1.02.02,Ativos Financeiros Avaliados a Valor Justo através de Outros Resultados Abrangentes,NÃO,5,5,2022-12-31,2024-03-31
+BPA,1.02.02.01,Participações Societárias,sim,17679,8908,2015-03-31,2026-09-30
+BPA,1.02.02.01,Títulos e Valores Mobiliários,NÃO,15,1,2019-12-31,2023-12-31
+BPA,1.02.02.01,Portfólio de entidade de investimento,NÃO,4,4,2023-03-31,2024-03-31
+BPP,2.01,Passivo Circulante,sim,17707,17475,2015-03-31,2026-09-30
+BPP,2.01,Passivos Financeiros Avaliados ao Valor Justo através do Resultado,NÃO,9,1,2019-12-31,2023-12-31
+BPP,2.01,Passivos Financeiros ao Valor Justo através do Resultado,NÃO,5,5,2022-12-31,2024-03-31
+BPP,2.01.02,Fornecedores,sim,17677,16975,2015-03-31,2026-09-30
+BPP,2.01.02,Captações no Mercado Aberto,NÃO,43,1,2015-12-31,2024-03-31
+BPP,2.01.04,Empréstimos e Financiamentos,sim,17677,15910,2015-03-31,2026-09-30
+BPP,2.01.04,Relações Interfinanceiras,NÃO,43,2,2015-12-31,2024-03-31
+BPP,2.02,Passivo Não Circulante,sim,17672,17216,2015-03-31,2026-09-30
+BPP,2.02,Passivo Exigível a Longo Prazo,NÃO,35,2,2015-12-31,2024-03-31
+BPP,2.02,Passivos Financeiros ao Custo Amortizado,NÃO,9,0,2019-12-31,2023-12-31
+BPP,2.02,Outros Passivos Financeiros Designados ao Valor Justo através do Resultado,NÃO,5,0,2022-12-31,2024-03-31
+BPP,2.02.01,Empréstimos e Financiamentos,sim,17677,15518,2015-03-31,2026-09-30
+BPP,2.02.01,Depósitos,NÃO,44,1,2015-12-31,2024-03-31
+BPP,2.03,Patrimônio Líquido Consolidado,sim,13959,13918,2015-03-31,2026-09-30
+BPP,2.03,Patrimônio Líquido,sim,3713,3699,2015-03-31,2026-09-30
+BPP,2.03,Resultados de Exercícios Futuros,NÃO,35,0,2015-12-31,2024-03-31
+BPP,2.03,Provisões,NÃO,9,0,2019-12-31,2023-12-31
+BPP,2.03,Passivos Financeiros ao Custo Amortizado,NÃO,5,5,2022-12-31,2024-03-31
+DFC,6.01,Caixa Líquido Atividades Operacionais,sim,17711,17578,2015-03-31,2026-09-30
+DFC,6.01,Caixa Líquido das Atividades Operacionais,sim,8,0,2019-12-31,2023-12-31
+DFC,6.02,Caixa Líquido Atividades de Investimento,sim,17716,16761,2015-03-31,2026-09-30
+DFC,6.03,Caixa Líquido Atividades de Financiamento,sim,17719,17006,2015-03-31,2026-09-30
+DRE,3.01,Receita de Venda de Bens e/ou Serviços,sim,17672,16831,2015-03-31,2026-09-30
+DRE,3.01,Receitas da Intermediação Financeira,sim,40,5,2015-12-31,2024-03-31
+DRE,3.01,Receitas de Intermediação Financeira,sim,9,1,2019-12-31,2023-12-31
+DRE,3.02,Custo dos Bens e/ou Serviços Vendidos,sim,17672,16551,2015-03-31,2026-09-30
+DRE,3.02,Despesas da Intermediação Financeira,NÃO,40,5,2015-12-31,2024-03-31
+DRE,3.02,Despesas de Intermediação Financeira,NÃO,9,1,2019-12-31,2023-12-31
+DRE,3.03,Resultado Bruto,sim,17672,16834,2015-03-31,2026-09-30
+DRE,3.03,Resultado Bruto Intermediação Financeira,sim,40,5,2015-12-31,2024-03-31
+DRE,3.03,Resultado Bruto de Intermediação Financeira,sim,9,1,2019-12-31,2023-12-31
+DRE,3.05,Resultado Antes do Resultado Financeiro e dos Tributos,sim,17672,17593,2015-03-31,2026-09-30
+DRE,3.05,Resultado Operacional,NÃO,35,34,2015-12-31,2024-03-31
+DRE,3.05,Resultado antes dos Tributos sobre o Lucro,NÃO,9,9,2019-12-31,2023-12-31
+DRE,3.05,Resultado Antes dos Tributos sobre o Lucro,NÃO,5,5,2022-12-31,2024-03-31
+DRE,3.06,Resultado Financeiro,sim,17671,17511,2015-03-31,2026-09-30
+DRE,3.06,Resultado Não Operacional,NÃO,35,1,2015-12-31,2024-03-31
+DRE,3.06,Imposto de Renda e Contribuição Social sobre o Lucro,NÃO,14,4,2019-12-31,2024-03-31
+DRE,3.06.01,Receitas Financeiras,sim,17671,16823,2015-03-31,2026-09-30
+DRE,3.06.01,Receitas,NÃO,35,0,2015-12-31,2024-03-31
+DRE,3.06.01,Corrente,NÃO,14,3,2019-12-31,2024-03-31
+DRE,3.06.02,Despesas Financeiras,sim,17671,16757,2015-03-31,2026-09-30
+DRE,3.06.02,Despesas,NÃO,35,1,2015-12-31,2024-03-31
+DRE,3.06.02,Diferido,NÃO,14,2,2019-12-31,2024-03-31
+DRE,3.11,Lucro/Prejuízo Consolidado do Período,sim,13959,13918,2015-03-31,2026-09-30
+DRE,3.11,Lucro/Prejuízo do Período,sim,3713,3645,2015-03-31,2026-09-30
+DRE,3.11,Reversão dos Juros sobre Capital Próprio,NÃO,35,0,2015-12-31,2024-03-31
+DRE,3.11,Lucro ou Prejuízo Líquido do Período,sim,8,8,2019-12-31,2023-12-31
+DRE,3.11,Lucro ou Prejuízo Líquido Consolidado do Período,sim,1,1,2021-03-31,2021-03-31
+DVA,7.01.01,"Vendas de Mercadorias, Produtos e Serviços",sim,17672,16271,2015-03-31,2026-09-30
+DVA,7.01.01,Intermediação Financeira,NÃO,45,0,2016-03-31,2024-03-31
+DVA,7.02.02,"Materiais, Energia, Servs. de Terceiros e Outros",sim,17672,16891,2015-03-31,2026-09-30
+DVA,7.08.01,Pessoal,sim,17672,16751,2015-03-31,2026-09-30
