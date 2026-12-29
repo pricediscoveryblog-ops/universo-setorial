@@ -18,6 +18,8 @@ import warnings
 import numpy as np
 import pandas as pd
 
+import cpc51
+
 _RX_RECOMPRA = (r"tesour|recompras? (?:de |das )?acoes|acoes propria|acoes (?:ordinarias |preferenciais )?(?:de emissao )?"
                 r"da (?:propria )?(?:cia|companhia)|aquisic\w* de acoes propria")
 _RX_RECOMPRA_EXC = (r"debent|\bbonds?\b|\bnotes\b|bonus de subscric|a termo|nao controlador|minoritari|"
@@ -337,15 +339,17 @@ def calcular_financeiras(estrutura: pd.DataFrame) -> tuple[pd.DataFrame, pd.Data
             dini = g["dt_ini"].min()
             tri = 4 if doc == "DFP" else _trimestre(dini, dfim)
             snaps.append({"doc": doc, "dt_fim": dfim, "dt_ini": dini, "exercicio": int(g["exercicio"].iloc[0]),
-                          "trimestre": tri, "ident": ident, "m": m, "aud": aud})
+                          "trimestre": tri, "ident": ident, "m": m, "aud": aud,
+                          "norma": cpc51.norma_documento(dini)})
         snaps.sort(key=lambda s: (s["dt_fim"], s["doc"] == "DFP"))
 
-        def linha(s, tipo, m, periodo, fonte, notas, fator=1.0):
+        def linha(s, tipo, m, periodo, fonte, notas, fator=1.0, norma=None):
             r = razoes(m, fator)
             return {"cnpj": cnpj, "tipo": tipo, "exercicio": s["exercicio"], "trimestre": s["trimestre"],
                     "periodo": periodo, "dt_ini": s["dt_ini"].date(), "dt_fim": s["dt_fim"].date(), "fonte": fonte,
                     **s["ident"], **{k: r.get(k) for k in ["layout_dfp"] + FLUXOS + ESTOQUES + RAZOES},
-                    "notas": "; ".join(n for n in notas + [m.get("nota_ativo") or ""] if n)}
+                    "notas": "; ".join(n for n in notas + [m.get("nota_ativo") or ""] if n),
+                    "norma_dre": norma or s["norma"]}
 
         # ---- anual: DFP
         for s in snaps:
@@ -360,7 +364,7 @@ def calcular_financeiras(estrutura: pd.DataFrame) -> tuple[pd.DataFrame, pd.Data
         trimestres = []
         for (ex, k) in sorted(ytd):
             s = ytd[(ex, k)]
-            m, notas = dict(s["m"]), []
+            m, notas, norma = dict(s["m"]), [], s["norma"]
             if k > 1:
                 ant = ytd.get((ex, k - 1))
                 if ant is None:
@@ -368,13 +372,14 @@ def calcular_financeiras(estrutura: pd.DataFrame) -> tuple[pd.DataFrame, pd.Data
                         m[f] = np.nan
                     notas.append(f"acumulado do {k - 1}T ausente: fluxos do trimestre indisponíveis")
                 else:
+                    norma = cpc51.norma_periodo([s["norma"], ant["norma"]])
                     for f in FLUXOS:
                         a, b = m.get(f), ant["m"].get(f)
                         m[f] = a - b if pd.notna(a) and pd.notna(b) else np.nan
             periodo = f"{k}T{str(ex)[2:]}"
             fonte = f"{s['doc']}" + ("" if k == 1 else " (dif. de acumulados)")
             row = linha(s, "trimestral", m, periodo, fonte, notas + ["ROE, ROA e custo do crédito anualizados (×4)"],
-                        fator=4.0)
+                        fator=4.0, norma=norma)
             linhas.append(row)
             trimestres.append((s, m, row))
             if s["doc"] == "ITR":
@@ -394,5 +399,6 @@ def calcular_financeiras(estrutura: pd.DataFrame) -> tuple[pd.DataFrame, pd.Data
             problemas = [t[2]["periodo"] for t in janela if "ausente" in t[2]["notas"]]
             notas = [f"LTM inclui trimestres com alerta: {', '.join(problemas)}"] if problemas else []
             linhas.append(linha(s, "ltm", m, f"LTM {s['trimestre']}T{str(s['exercicio'])[2:]}",
-                                "soma 4 trimestres", notas))
+                                "soma 4 trimestres", notas,
+                                norma=cpc51.norma_periodo(t[2]["norma_dre"] for t in janela)))
     return pd.DataFrame(linhas), pd.DataFrame(auds)

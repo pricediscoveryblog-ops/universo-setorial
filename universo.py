@@ -8,7 +8,8 @@ Coleta TODAS as empresas com classificação setorial na B3 (exceto setor financ
 
 Saídas em saidas/universo/: base.csv.gz, cobertura.csv, auditoria.csv.gz, metadados.json,
 diagnostico_dfc.csv.gz (linhas da DFC dos anos em que a busca textual não achou D&A, capex
-ou pagamento de arrendamento — serve para calibrar os filtros)
+ou pagamento de arrendamento — serve para calibrar os filtros);
+conferencia_contas.csv.gz, conferencia_resumo.csv e comparativo_itr.csv.gz (preparação do CPC 51, ver cpc51.py)
 """
 import gc
 import json
@@ -23,6 +24,7 @@ import requests
 import yaml
 
 import coletor_setorial as cs
+import cpc51
 
 URL_DOC_DIR = {"DFP": f"{cs.BASE}/DOC/DFP/DADOS/", "ITR": f"{cs.BASE}/DOC/ITR/DADOS/"}
 # preenchidos por ler_doc: data de divulgação (recebimento na CVM) e número de ações por documento
@@ -259,11 +261,14 @@ def _trimestre(dt_ini: pd.Timestamp, dt_fim: pd.Timestamp) -> int:
 
 
 # ---------------------------------------------------------- snapshots (YTD)
-def snapshots(df: pd.DataFrame, doc: str, aud: list) -> list[dict]:
-    """Um registro por (empresa, documento, data): métricas acumuladas no exercício até a data."""
+def snapshots(df: pd.DataFrame, doc: str, aud: list, comparativo: bool = False,
+              conf: "cpc51.Conferencia | None" = None) -> list[dict]:
+    """Um registro por (empresa, documento, data): métricas acumuladas no exercício até a data.
+    comparativo=True (só ITR): lê a coluna do ano anterior, com tipo "comparativo" — não entra na base, vai para
+    comparativo_itr.csv.gz. conf: conferência código x descrição (só relatório)."""
     out = []
-    if doc == "ITR":  # no ITR o 'penúltimo' é comparativo; usamos só o período corrente
-        df = df[df["ORDEM"] == "ultimo"]
+    if doc == "ITR":  # no ITR o 'penúltimo' é comparativo; a base usa só o período corrente
+        df = df[df["ORDEM"] == ("penultimo" if comparativo else "ultimo")]
     for (cnpj, _dt_ref, ordem), g in df.groupby(["CNPJ_NUM", "DT_REFER", "ORDEM"], sort=False):
         base = "con" if ((g["BASE"] == "con") & (g["DEMO"] == "DRE")).any() else "ind"
         g = g[g["BASE"] == base]
@@ -276,9 +281,11 @@ def snapshots(df: pd.DataFrame, doc: str, aud: list) -> list[dict]:
         dt_fim = g.loc[g["DEMO"].isin(["DRE", "DFC_MI", "DFC_MD"]), "DT_FIM"].max()
         if pd.isna(dt_fim):
             continue
-        tipo = "reapresentado" if ordem == "penultimo" else "original"
+        tipo = "comparativo" if comparativo else "reapresentado" if ordem == "penultimo" else "original"
         ctx = {"cnpj": cnpj, "doc": doc, "tipo": tipo, "dt_ini": dt_ini, "dt_fim": dt_fim,
                "arq_ano": int(g["ARQ_ANO"].iloc[0])}
+        if conf is not None:
+            conf.documento(g, ctx)
         a_tmp = []
         m = cs.calcular(g, a_tmp, ctx)
         exerc = _fim_exercicio(dt_ini)
@@ -304,12 +311,13 @@ def snapshots(df: pd.DataFrame, doc: str, aud: list) -> list[dict]:
                     "exercicio": exerc.year, "trimestre": 4 if doc == "DFP" else _trimestre(dt_ini, dt_fim),
                     "base": "consolidado" if base == "con" else "individual",
                     "denominacao": g["DENOM_CIA"].iloc[0], "arq_ano": ctx["arq_ano"], "m": m, "aud": a_tmp,
+                    "norma": cpc51.norma_documento(dt_ini, comparativo=ordem == "penultimo"),
                     "diag": diag, "diag_elet": diag_elet})
     return out
 
 
 # ------------------------------------------------------- montagem dos períodos
-def _linha(s: dict, tipo: str, m: dict, periodo: str, fonte: str, notas: list) -> dict:
+def _linha(s: dict, tipo: str, m: dict, periodo: str, fonte: str, notas: list, norma: str | None = None) -> dict:
     extra = [m.get("notas", "")] + notas
     return {"cnpj": s["cnpj"], "tipo": tipo, "exercicio": s["exercicio"], "trimestre": s["trimestre"],
             "periodo": periodo, "dt_ini": s["dt_ini"].date(), "dt_fim": s["dt_fim"].date(),
@@ -317,7 +325,7 @@ def _linha(s: dict, tipo: str, m: dict, periodo: str, fonte: str, notas: list) -
             **{k: m.get(k) for k in FLUXOS + ESTOQUES + DERIVADAS},
             "margem_construcao": m.get("margem_construcao"), "fonte_construcao": m.get("fonte_construcao") or "",
             "fonte_ajuste_eletrico": m.get("fonte_ajuste_eletrico") or "",
-            "notas": "; ".join(x for x in extra if x)}
+            "notas": "; ".join(x for x in extra if x), "norma_dre": norma or s["norma"]}
 
 
 DERIVADAS = ["div_liq_com_arrend", "div_liq_sem_arrend", "ncav", "margem_bruta", "margem_ebitda",
@@ -551,7 +559,7 @@ def montar_empresa(snaps: list[dict], n_anos: int, construcao: bool = False,
     trimestres = []
     for (ex, k) in sorted(ytd):
         s = ytd[(ex, k)]
-        m, notas = dict(s["m"]), []
+        m, notas, norma = dict(s["m"]), [], s["norma"]
         if k > 1:
             ant = ytd.get((ex, k - 1))
             if ant is None:
@@ -559,6 +567,7 @@ def montar_empresa(snaps: list[dict], n_anos: int, construcao: bool = False,
                     m[f] = np.nan
                 notas.append(f"acumulado do {k - 1}T ausente: fluxos do trimestre indisponíveis")
             else:
+                norma = cpc51.norma_periodo([s["norma"], ant["norma"]])
                 for f in FLUXOS:
                     a, b = m.get(f), ant["m"].get(f)
                     m[f] = a - b if pd.notna(a) and pd.notna(b) else np.nan
@@ -569,7 +578,7 @@ def montar_empresa(snaps: list[dict], n_anos: int, construcao: bool = False,
         m = cs.derivadas(ajc(m), anual=False)
         periodo = f"{k}T{str(ex)[2:]}"
         fonte = f"{s['doc']} {s['arq_ano']}" + ("" if k == 1 else " (dif. de acumulados)")
-        row = _linha(s, "trimestral", m, periodo, fonte, notas)
+        row = _linha(s, "trimestral", m, periodo, fonte, notas, norma)
         linhas.append(row)
         trimestres.append((s, m, row))
         if s["doc"] == "ITR":
@@ -590,7 +599,7 @@ def montar_empresa(snaps: list[dict], n_anos: int, construcao: bool = False,
         problemas = [t[2]["periodo"] for t in janela if "implausível" in t[2]["notas"] or "ausente" in t[2]["notas"]]
         notas = [f"LTM inclui trimestres com alerta: {', '.join(problemas)}"] if problemas else []
         linhas.append(_linha(s, "ltm", m, f"LTM {s['trimestre']}T{str(s['exercicio'])[2:]}",
-                             "soma 4 trimestres", notas))
+                             "soma 4 trimestres", notas, cpc51.norma_periodo(t[2]["norma_dre"] for t in janela)))
 
     info = {"anos_anuais": len(anos), "inicio_anual": anos[0] if anos else None,
             "fim_anual": anos[-1] if anos else None, "trimestres": len(trimestres),
@@ -684,6 +693,8 @@ def rodar(n_anos: int = 10, atualizar_b3: bool = False, limite: int = 0):
     print(f"Universo: {len(univ)} empresas ({len(excluidas)} bancos/seguradoras fora da v1)")
 
     snaps: dict[str, list] = {c: [] for c in cnpjs}
+    comps: dict[str, list] = {c: [] for c in cnpjs}   # coluna comparativa dos ITRs (cpc51.py)
+    conf = cpc51.Conferencia()
     for doc in ("DFP", "ITR"):
         anos = anos_disponiveis(doc)
         if not anos:
@@ -721,13 +732,19 @@ def rodar(n_anos: int = 10, atualizar_b3: bool = False, limite: int = 0):
                         "base": "consolidado" if b == "con" else "individual", "demonstracao": g["DEMO"],
                         "cd_conta": g["CD_CONTA"], "ds_conta": g["DS_CONTA"], "valor_rs_mm": g["VL"]}))
                 prep = prep[~prep["CNPJ_NUM"].isin(fin_cnpjs - set(univ["cnpj_cvm"]))]
-            for s in snapshots(prep, doc, []):
+            for s in snapshots(prep, doc, [], conf=conf):
                 snaps[s["cnpj"]].append(s)
+            if doc == "ITR" and ano >= cpc51.comparativo_desde(anos):
+                try:
+                    for s in snapshots(prep, doc, [], comparativo=True):
+                        comps[s["cnpj"]].append(s)
+                except Exception as e:  # noqa: BLE001 — o comparativo não pode derrubar a base
+                    print(f"  ! comparativo do ITR {ano}: {e}")
             del bruto
             gc.collect()
 
     separar_sucessoes(suc, regras_suc, snaps, DISPONIB, COMPOS, CAPITAL)
-    linhas, aud, cob, diag, diag_elet = [], [], [], [], []
+    linhas, aud, cob, diag, diag_elet, comparativo = [], [], [], [], [], []
     ident = univ.set_index("cnpj_cvm")
     for cnpj in sorted(set(univ["cnpj_cvm"])):
         r = ident.loc[cnpj]
@@ -755,6 +772,11 @@ def rodar(n_anos: int = 10, atualizar_b3: bool = False, limite: int = 0):
         l, a, info = montar_empresa(snaps[cnpj], n_anos, construcao=cs.norm(r["segmento"]) in SEG_CONSTRUCAO,
                                     eletrica=ELETRICAS.get(cnpj) or ELETRICAS.get(r["cnpj"]))
         linhas += [{**meta, **x} for x in l]
+        try:
+            comparativo += [{**meta, **x} for x in cpc51.montar_comparativo(
+                comps.get(cnpj, []), snaps[cnpj], FLUXOS, cs.norm(r["segmento"]) in SEG_CONSTRUCAO)]
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! comparativo de {meta['ticker']}: {e}")
         aud += [{"cnpj": cnpj, "empresa": meta["empresa"], **x} for x in a]
         cad_e = cad[cad["CNPJ_NUM"] == cnpj]
         motivo = "janela completa" if info["anos_anuais"] >= n_anos else "série mais curta"
@@ -781,6 +803,15 @@ def rodar(n_anos: int = 10, atualizar_b3: bool = False, limite: int = 0):
     if aud:
         ad = pd.DataFrame(aud).drop(columns=["dt_ini", "dt_fim"], errors="ignore")
         ad.to_csv(SAIDA / "auditoria.csv.gz", index=False, compression="gzip")
+    res_conf = {}
+    try:
+        res_conf = conf.gravar(SAIDA, {c: (r["tradingName"], r["ticker_principal"])
+                                       for c, r in univ.drop_duplicates("cnpj_cvm").set_index("cnpj_cvm").iterrows()})
+        if comparativo:
+            pd.DataFrame(comparativo).to_csv(SAIDA / "comparativo_itr.csv.gz", index=False, compression="gzip")
+            print(f"  -> comparativo_itr.csv.gz ({len(comparativo)} linhas)")
+    except Exception as e:  # noqa: BLE001 — relatórios não podem derrubar a base
+        print(f"  ! relatórios do CPC 51: {e}")
     fb = None
     if estrutura_fin:
         ef = pd.concat(estrutura_fin, ignore_index=True)
@@ -851,7 +882,7 @@ def rodar(n_anos: int = 10, atualizar_b3: bool = False, limite: int = 0):
         print(f"  ! múltiplos não calculados: {e}")
     meta = {"gerado_em": datetime.now().isoformat(timespec="minutes"), "empresas": len(univ),
             "empresas_com_dados": int((pd.DataFrame(cob)["anos_anuais"] > 0).sum()) if cob else 0,
-            "linhas": len(base), "janela_anos": n_anos,
+            "linhas": len(base), "janela_anos": n_anos, "conferencia_contas": res_conf,
             "fontes": ["CVM Dados Abertos DFP/ITR", "B3 empresas listadas (classificação setorial)"]}
     (SAIDA / "metadados.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2))
     print(f"  -> {SAIDA}/base.csv.gz ({len(base)} linhas), cobertura.csv, auditoria.csv.gz, "

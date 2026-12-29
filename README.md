@@ -38,6 +38,10 @@ na B3 (exceto setor financeiro) e grava em `saidas/universo/`:
 - `metadados.json` — data de geração e contagens.
 - `diagnostico_dfc.csv.gz` — linhas da DFC dos anos em que a busca não achou D&A, capex ou
   pagamento de arrendamento (para calibrar os filtros).
+- Preparação do CPC 51 / IFRS 18 (`cpc51.py`; não altera `base.csv.gz`, exceto a coluna `norma_dre`):
+  `conferencia_contas.csv.gz` (contas lidas por código fixo cuja descrição não é a esperada; só relatório, nada é
+  bloqueado), `conferencia_resumo.csv` (todas as descrições vistas em cada código) e `comparativo_itr.csv.gz` (coluna do
+  ano anterior dos ITRs, reapresentada, ao lado do original; ITRs desde 2027 e, até lá, o ano mais recente).
 
 Concessões do modelo do intangível (segmentos rodovias, saneamento, apoio e armazenagem, ferrovias e hidrovias;
 `SEG_CONSTRUCAO` em `universo.py`): a receita de construção (ICPC 01) sai da receita e do CPV, e a margem de
