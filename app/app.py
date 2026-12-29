@@ -370,6 +370,9 @@ if EUA:
 # patrimonial em toda a série; o critério anterior (EBIT da DRE 3.05, com equivalência) fica no grupo COM_EQUIV.
 # Quem tira a equivalência é sem_equivalencia() (base) e mult_sem_equivalencia() (múltiplos), na carga.
 COM_EQUIV = "Coligadas e equivalência"
+# índices de cobertura com EBITDA no numerador: (geração de caixa, obrigação)
+COB_DIV = {k: AGREG[k] for k in ("cob_juros_caixa", "dscr_ebitda", "dscr_pos_capex", "dscr_capex_arrend_den",
+                                 "dscr_ebitda_arrend_den")}
 if not EUA:
     for _k, _r in (("ebit", "EBIT (s/ equivalência)"), ("ebitda", "EBITDA IFRS 16 (s/ equivalência)"),
                    ("ebitda_pre_ifrs16", "EBITDA pré-IFRS 16 (s/ equivalência)")):
@@ -427,6 +430,18 @@ if not EUA:
         "ev_ebitda_ifrs16_c_equiv": ("ev_com_arrend", "m_ebitda_c_equiv_12m"),
         "ev_ebitda_pre_ifrs16_c_equiv": ("ev_sem_arrend", "m_ebitda_pre_c_equiv_12m"),
     })
+    # cobertura da dívida com os dividendos e JCP recebidos de investidas somados ao EBITDA s/ equivalência (opção ao
+    # padrão, sem dividendos). Ficam na lista logo depois dos índices padrão; numeradores *_c_div em sem_equivalencia()
+    _cob_div = {k + "_c_div": (METRICAS[k][0].replace("EBITDA s/ equiv.", "EBITDA s/ equiv. + div. recebidos"),
+                               *METRICAS[k][1:]) for k in COB_DIV}
+    _it = list(METRICAS.items())
+    _pos = 1 + max(i for i, (k, _) in enumerate(_it) if k in COB_DIV)
+    _it[_pos:_pos] = _cob_div.items()
+    METRICAS.clear()
+    METRICAS.update(_it)
+    AGREG.update({k + "_c_div": (n + "_c_div", d) for k, (n, d) in COB_DIV.items()})
+    AGREG_DEN_POS |= set(_cob_div)
+    AUX_COB += sorted({n + "_c_div" for n, _ in COB_DIV.values()})
     ROT = {k: v[0] for k, v in METRICAS.items()}
 
 
@@ -564,7 +579,7 @@ def sem_equivalencia(b: pd.DataFrame) -> pd.DataFrame:
             den = num(d)
             nova = num(n) / den.where(den > 0 if so_pos else den != 0)
             b[k] = num(k).where(~com | num(k).isna(), nova)
-    # dividendos recebidos: somados ao EBITDA só no EV/EBITDA; aqui para consulta e para a seção de coligadas
+    # dividendos recebidos: somados ao EBITDA no EV/EBITDA e na opção *_c_div da cobertura; também para consulta e para a seção de coligadas
     if "dividendos_recebidos" not in b.columns:
         novas["dividendos_recebidos"] = nada
     dr = num("dividendos_recebidos")
@@ -574,6 +589,14 @@ def sem_equivalencia(b: pd.DataFrame) -> pd.DataFrame:
         b["dividendos_recebidos"] = dr
     novas["div_receb_equiv"] = dr / eq.where(eq > 0)
     novas["ebitda_c_div"] = num("ebitda") + dr.fillna(0.0)
+    # cobertura com dividendos recebidos; vazia quando o dividendo do período não está disponível ou sai negativo
+    # (diferença de acumulados com troca de linha na DFC) e onde o índice padrão já é vazio
+    dv = dr.where(dr >= 0)
+    for n in {n for n, _ in COB_DIV.values()}:
+        novas[n + "_c_div"] = num(n) + dv
+    for k, (n, d) in COB_DIV.items():
+        den = num(d)
+        novas[k + "_c_div"] = (novas[n + "_c_div"] / den.where(den > 0)).where(num(k).notna())
     return pd.concat([b, pd.DataFrame(novas, index=b.index)], axis=1)
 
 
@@ -1797,7 +1820,7 @@ else:
 # limpa o cache e recarrega uma vez; se ainda faltar, a coluna entra vazia (a aba não cai com KeyError).
 _faltam_base = [c for c in CRESC_BASE if c in base.columns and "cresc_" + c not in base.columns] + \
                [c for c in ("payout_ll", "lucro_base_payout", "g_estrutural", "roe_ctrl", "g_ctrl", *ACOES) if c not in base.columns] + \
-               ([] if EUA else [c for c in ("ebitda_c_div", "ev_ebitda_ifrs16_vc") if c not in base.columns])
+               ([] if EUA else [c for c in ("ebitda_c_div", "ev_ebitda_ifrs16_vc", "dscr_ebitda_c_div") if c not in base.columns])
 if _faltam_base and not st.session_state.get("_base_recarregada"):
     st.session_state["_base_recarregada"] = True
     carregar.clear()
@@ -4452,7 +4475,7 @@ shoppings, imóveis, holdings e demais empresas do setor "Financeiro" da B3 est�
   "Coligadas e equivalência" e em "EV/EBITDA … com equivalência". Outras reclassificações do CPC 51 (câmbio
   operacional, rendimentos fora do resultado financeiro) não são estimadas.
 - EV/EBITDA (padrão) = EV cheio ÷ (EBITDA 12m − equivalência patrimonial + dividendos e JCP recebidos de investidas, da
-  DFC). Os dividendos entram só neste múltiplo, não na margem, na alavancagem nem na cobertura. Um dividendo
+  DFC). Os dividendos não entram na margem nem na alavancagem; na cobertura da dívida são opção à parte. Um dividendo
   extraordinário reduz o múltiplo no período: confira na seção "Investimentos em coligadas" da aba Empresa.
 - EV ex-coligadas (contábil)/EBITDA = (EV − participações societárias pelo saldo contábil, conta 1.02.02.01 ou o total de
   Investimentos quando a empresa não abre a subconta) ÷ EBITDA sem equivalência e sem dividendos. O valor contábil
@@ -4531,6 +4554,9 @@ shoppings, imóveis, holdings e demais empresas do setor "Financeiro" da B3 est�
   fora. IR, juros e principal não identificados na DFC = 0 (com nota). Setor = Σ numerador ÷ Σ denominador.
   Dívida e arrendamento na mesma linha da DFC: só os índices com arrendamento no denominador são calculados; os
   índices com arrendamento no numerador ficam vazios. IR pago aceita linhas "pagos e retidos".
+  O EBITDA é sem equivalência. Opção "+ div. recebidos": os mesmos cinco índices com EBITDA (menos o de EBIT), somando
+  ao numerador os dividendos e JCP recebidos de investidas (DFC). Mostra o caixa total disponível para a dívida;
+  dividendo extraordinário infla o índice no período. Vazia quando o dividendo do período não está disponível.
 - DuPont: ROE (lucro líquido ÷ PL) = margem líquida × giro × alavancagem.
 - Payout = dividendos + JCP pagos no período (DFC, regime de caixa, só acionistas da controladora) ÷ lucro líquido
   dos controladores do mesmo período (sem a linha, lucro líquido total). Vazio com lucro ≤ 0 e no trimestral. Por
