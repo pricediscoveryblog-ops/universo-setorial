@@ -3070,6 +3070,11 @@ with aba_emp:
         relativas = [k for k in METRICAS if METRICAS[k][1] in ("pct", "x", "d")]
         sel_rel = st.multiselect("Indicadores relativos", relativas, default=RELATIVAS_PADRAO,
                                  format_func=lambda k: ROT[k], key="rel_emp")
+        # indicadores de mercado escolhidos aqui saem junto dos demais gráficos de mercado, na seção "Múltiplos de mercado"
+        sel_merc = [k for k in sel_rel if METRICAS[k][2] == "Mercado"]
+        sel_rel = [k for k in sel_rel if k not in sel_merc]
+        if sel_merc:
+            st.caption("Na seção \"Múltiplos de mercado\", mais abaixo: " + ", ".join(ROT[k] for k in sel_merc) + ".")
         pares = cmp(base[base["tipo"] == tipo])
         med_seg = pares.groupby(eixo_x(tipo))[sel_rel].median(numeric_only=True).reset_index()
         cols = st.columns(2)
@@ -3190,6 +3195,8 @@ with aba_emp:
                 pares_m = cmp(mult[mult["tipo"] == tipo_m])
                 cols_med = ["p_vpa", "p_l", "ev_ebitda_ifrs16", "ev_ebitda_pre_ifrs16", "roe", "dividend_yield",
                             "ev_receita_com_arrend", "ev_receita_sem_arrend"]
+                extra_merc = [k for k in sel_merc if k not in cols_med and k in dm.columns]   # sem gráfico fixo na seção
+                cols_med += extra_merc
                 if EUA:
                     # anos fiscais diferentes entre empresas: mediana pelo ano/trimestre CIVIL da data
                     # (o ponto do último pregão, comum a todas, fica à parte)
@@ -3215,6 +3222,7 @@ with aba_emp:
                             ("ROE (lucro 12m ÷ PL dos controladores)", [("roe", "ROE")]),
                             ("Dividend yield (dividendos + JCP pagos em 12m ÷ valor de mercado)",
                              [("dividend_yield", "Dividend yield")])]
+                graficos[4:4] = [(ROT[k], [(k, ROT[k])]) for k in extra_merc]     # ao lado dos EV/EBITDA fixos
                 cm = [c for _ in range((len(graficos) + 1) // 2) for c in st.columns(2)]
                 for (tit, series), col in zip(graficos, cm):
                     fig = go.Figure()
@@ -3229,7 +3237,7 @@ with aba_emp:
                                                  name="Nota no cálculo", marker=dict(symbol="circle-open", size=12, color="orange")))
                     fig.update_layout(title=tit, height=340, margin=dict(t=40, b=20, l=10, r=10),
                                       legend=dict(orientation="h", y=-0.25))
-                    if series[0][0] in ("roe", "dividend_yield"):
+                    if series[0][0] in ("roe", "dividend_yield") or METRICAS.get(series[0][0], ("", ""))[1] == "pct":
                         fig.update_yaxes(tickformat=".0%")
                     else:
                         fig.update_yaxes(ticksuffix="x")
@@ -4345,7 +4353,8 @@ As abas *Visão do setor*, *Ranking* e *Filtro por indicador* têm o seletor **U
   indicadores próprios do setor, com total/agregado do grupo, mediana e crescimento acumulado; o botão no fim baixa
   a base completa do grupo.
 - **Empresa**: escolha *Não financeiras* ou *Bancos e seguradoras*. Séries da empresa contra a mediana do segmento,
-  subsetor, setor ou de uma cesta escolhida; conversão do EBITDA em caixa; prazos médios e ciclos; crescimento,
+  subsetor, setor ou de uma cesta escolhida (indicadores de mercado escolhidos aparecem com os múltiplos de mercado);
+  conversão do EBITDA em caixa; prazos médios e ciclos; crescimento,
   graus de alavancagem e DuPont; múltiplos de mercado; cotação, valor de mercado e EV diários (ajustáveis por
   proventos e desdobramentos, nominal ou real) com comparação a outras empresas; dívida em debêntures × dívida do
   balanço (custo médio estimado); aluguel de ações; ações emitidas e em tesouraria; estrutura societária; modelo de negócio e breve histórico
