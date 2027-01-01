@@ -16,8 +16,8 @@
     "status": "ok, 3245 linhas, último data = 2026-12-24"
   },
   "janela": {
-    "inicio_coleta": "2014-01-01",
-    "inicio_exibicao": "2015-01-01",
+    "inicio_coleta": "2015-01-01",
+    "inicio_exibicao": "2016-01-01",
     "anos": 11
   }
 }
